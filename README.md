@@ -6,6 +6,10 @@ in Lyrgach seine Visionsqueste bestehen will. Der Weg führt durch Weiden, das S
 
 **▶ Jetzt spielen:** https://thilomat.github.io/Zeichen-des-Od-n/
 
+**[3D-Hauptspiel „Dundochs Sohn“ starten](https://thilomat.github.io/Zeichen-des-Od-n/3d/)**
+
+Die 3D-Fassung hat einen eigenen Spielstand auf diesem Gerät. Sie startet direkt im Browser mit WebGL 2 oder WebGPU. Unter Einstellungen kannst du „Leistung“ wählen. In Tannhag kommst du durch Alvas Kräuterstube westlich des Brunnens in die Webergasse. Tippe dort auf die Uhr, um die Schritte leiser zu stellen oder auszuschalten. [Mitwirkende und Lizenzen der 3D-Fassung](3d/Hinweise.txt)
+
 Am besten auf dem Handy öffnen und über „Zum Home-Bildschirm“ wie eine App ablegen.
 
 ## So wird gespielt
@@ -28,7 +32,7 @@ Im **Menü → Vorlesen** kannst du einstellen:
     bleibt danach im Browser gespeichert und rechnet direkt auf deinem Gerät.
 - **Tempo** und **Probe hören**
 
-## Für Entwickler
+## Für Entwickler der Kartenfassung
 
 Das Spiel ist eine einzige Datei `index.html`, gebaut aus den Skripten in `src/`:
 

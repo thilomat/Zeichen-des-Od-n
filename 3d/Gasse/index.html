@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="de">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="icon" href="data:,"><title>Webergasse · Die Haut des Odûn</title>
+<style>
+@font-face{font-family:Title;src:local("Palatino"),local("Georgia"),local("Liberation Serif")}
+@font-face{font-family:Text;src:local("Georgia"),local("Liberation Serif")}
+@font-face{font-family:Sans;src:local("Avenir"),local("Trebuchet MS"),local("Liberation Sans")}
+*{box-sizing:border-box}body{margin:0;overflow:hidden;background:#0e1013;color:#fff4db;font:18px Sans,serif;--gold:#efd191;--brass:#b08954;--rim:#dabb7d88;--ink:#131516;user-select:none;touch-action:none}
+[hidden]{display:none!important}svg{width:24px;height:24px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;color:var(--gold);vertical-align:middle}
+.symbols{display:none}button{border:none;font:inherit;color:inherit;cursor:pointer;background:transparent;padding:0;pointer-events:auto}
+button:focus-visible{outline:2px solid #ffdb91;outline-offset:4px}button:hover{color:#fdd59a}button:hover svg{color:#fff7d9;filter:drop-shadow(0 0 6px #fbc37288)}
+#view,#hud,#curtain,#bag{position:fixed;inset:0;width:100%;height:100%}#view{outline:none;cursor:crosshair;touch-action:none}
+#hud{pointer-events:none;--space:clamp(20px,3vw,54px);background:linear-gradient(180deg,#0b0c11bf,transparent 20%,transparent 79%,#06090ec4),radial-gradient(ellipse at 50% 46%,transparent 48%,#100e1033 71%,#05060992 112%);text-shadow:0 2px 6px #000,0 1px 2px #17100c}
+#hud.away{visibility:hidden}.place,nav,.goal,.keys,#prompt,#notice,.compass{position:absolute;display:flex;align-items:center;gap:14px}
+.place{left:var(--space);top:var(--space)}
+h1,h2,h3,p{margin:0}h1{font:clamp(20px,1.93vw,35px) Title,Georgia,serif;letter-spacing:.025em;line-height:1.3}
+small{display:block;color:var(--gold);text-transform:uppercase;letter-spacing:.192em;font-size:clamp(11px,.93vw,15px);line-height:1.8}
+.place svg{width:clamp(41px,4.24vw,70px);height:auto;filter:drop-shadow(0 1px 5px #090705)}
+nav{top:var(--space);right:var(--space);gap:clamp(10px,1.48vw,25px)}
+nav button,#stash span{display:flex;align-items:center;justify-content:center;gap:8px}#stash{font:22px Text;gap:14px}
+#stash span:first-child{padding-right:17px;border-right:1px solid var(--rim)}
+#stash svg{width:25px;height:25px}nav button:not(#stash){border:1px solid var(--rim);border-radius:50%;width:41px;height:41px;background:#141618a8}nav button:not(#stash) svg{width:20px}
+#sound:not(.muted) .silent,#sound.muted .on,#light:not(.night) .sun,#light.night .moon{display:none}
+kbd{font:15px Sans;border-radius:3px;border:1px solid #e8c486b0;background:#11141bd9;padding:2px 6px;min-width:24px;text-align:center;display:inline-block;color:var(--gold);box-shadow:0 1px 5px #0e0e0e8c}
+.compass{left:50%;top:calc(var(--space) - 2px);transform:translateX(-50%);flex-direction:column;gap:3px;width:clamp(170px,19vw,328px)}
+.compass b{font:16px Title;color:var(--gold)}
+.compass i{position:relative;width:100%;height:10px;border-bottom:1px solid #e8c68ebf;background:repeating-linear-gradient(90deg,transparent 0 11px,#f8dca490 11px 12px) bottom center/100% 5px no-repeat;mask-image:linear-gradient(90deg,transparent,#000 22% 78%,transparent)}
+.compass i:after{content:"";position:absolute;background:var(--gold);left:calc(50% - 1px);width:2px;bottom:0;height:100%}
+.compass em{position:absolute;bottom:-6px;background:#fcd585;width:7px;height:7px;transform:rotate(45deg);box-shadow:0 0 9px #edba7c99}
+.goal{bottom:var(--space);left:var(--space);display:block}.goal>div{display:flex;gap:12px;align-items:center}.goal svg{width:19px;height:22px}
+#task{font:clamp(18px,1.6vw,27px) Text,Georgia}.goal small{display:flex;align-items:center;gap:10px;letter-spacing:.15em;font-size:12px}.goal small:after{content:"";width:57px;background:var(--rim);height:1px}
+#found{font:17px Sans;color:var(--gold)}
+#progress{margin-top:9px;display:flex;gap:5px}#progress i{height:3px;width:17px;background:#fcdfae4a}#progress i.on{background:#ffcf77;box-shadow:0 0 4px #ffae3044}
+.keys{right:var(--space);bottom:var(--space);font-size:16px;gap:18px;color:#f8eedc}
+.keys span{display:flex;align-items:center;gap:7px}
+#reticle{position:absolute;left:50%;top:50%;width:5px;height:5px;background:#fff3d4;border-radius:50%;transform:translate(-50%,-50%);box-shadow:0 0 4px #100807,0 0 13px #ffe0aa40}
+#reticle:after,#reticle:before{content:"";position:absolute;top:50%;left:50%;width:16px;height:16px;transform:translate(-50%,-50%) rotate(45deg);border:1px solid transparent;transition:.18s}
+#reticle.aim:after{border-color:#ffdb97;box-shadow:0 0 4px #1c110b,inset 0 0 4px #1c110b}#reticle.aim:before{width:27px;height:27px;border-color:#ffc876aa transparent}
+#prompt,#notice{bottom:13%;left:50%;transform:translateX(-50%);font:clamp(19px,1.68vw,27px) Text,Georgia;gap:14px;min-width:max-content;justify-content:center;background:linear-gradient(90deg,transparent,#111317ed 17% 83%,transparent);padding:11px 56px}
+#prompt:before,#prompt:after{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:linear-gradient(90deg,transparent,#dbb672,transparent)}
+#prompt:after{top:auto;bottom:0}#prompt kbd{font-size:18px;min-width:29px}#notice{bottom:26%;font-size:20px;color:#ffdc95;animation:in .24s ease}
+@keyframes in{from{opacity:0;transform:translate(-50%,9px)}}
+#bag{background:linear-gradient(90deg,#09101344,#070c13c7);display:flex;justify-content:end;backdrop-filter:blur(4px)}
+aside{height:100%;width:min(475px,100%);overflow:auto;touch-action:pan-y;padding:clamp(25px,3vw,50px);border-left:1px solid var(--rim);background:radial-gradient(ellipse at 0% 0%,#39312875,transparent 55%),#111719f7;box-shadow:-10px 0 80px #08070888}
+aside header{display:flex;justify-content:space-between;align-items:center;margin-bottom:26px}
+#close{height:38px;width:38px;border:1px solid var(--rim);border-radius:50%}#close svg{width:18px}
+h2{font:34px Title}h3{font:21px Text;margin:29px 0 10px;color:var(--gold)}
+.line{padding:14px 0;display:grid;grid-template-columns:30px 1fr auto;gap:11px;align-items:center;border-bottom:1px solid #c9ab7a38}.line b{font:22px Text;color:var(--gold)}
+aside p{color:#dacdb4;font:18px/1.45 Text;margin:10px 0 15px}
+summary{cursor:pointer;padding:9px 0;color:#faecd3}aside footer{display:grid;gap:15px;margin-top:27px}
+aside footer button{font:17px Sans;border:1px solid #dbb87899;padding:11px;color:var(--gold)}#again{border:0;color:#c5b7a3}
+#curtain{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 34%,#292527,#0b1014 70%);text-align:center;z-index:5}
+#curtain svg{width:90px;height:90px;filter:drop-shadow(0 0 25px #e9b87555)}
+#curtain h2{margin:12px 0 24px}#curtain div{width:min(500px,90vw);margin:auto}#curtain .track{height:2px;background:#554b40;max-width:326px;margin-bottom:16px}
+#line{height:2px;background:#fbd795;display:block;transition:width .34s;box-shadow:0 0 12px #ecbe85;width:4%}#loadtext{color:#d5b986;letter-spacing:.05em}
+#joystick{display:none;pointer-events:auto;position:absolute;bottom:15%;left:var(--space);width:98px;height:98px;border-radius:50%;border:1px solid #efd19180;background:#110d093b}
+#joystick i{width:38px;height:38px;background:#fff3d338;border:1px solid var(--rim);border-radius:50%}
+@media(max-width:980px){.compass{display:none}.keys span:nth-child(2){display:none}.keys{gap:12px;font-size:14px}}
+@media(max-width:670px){#hud{--space:15px}.keys{display:none}#stash span:nth-child(2) kbd{display:none}.place{gap:7px}.place svg{width:32px}.place small{font-size:10px;letter-spacing:.1em}h1{font-size:16px}nav{gap:6px;top:63px}nav button:not(#stash){height:34px;width:34px}#stash{font-size:18px}#stash svg{width:20px}.goal{bottom:20px}#progress i{width:13px}#prompt{bottom:22%;padding:9px 25px}#notice{min-width:0;width:96%;font-size:16px;bottom:36%;padding:7px;text-align:center}}
+@media(pointer:coarse){#joystick{display:grid;place-items:center}.keys{display:none}#prompt{bottom:14%;left:auto;right:0;transform:none;padding:12px 28px}#notice{bottom:33%}}
+@media(max-height:460px){#hud{--space:12px}#prompt{bottom:6%;font-size:17px}.goal small{display:none}.goal{bottom:10px}.keys{display:none}.place svg{width:34px}nav{top:12px}}
+
+.compass{display:none!important}
+#clock{display:flex;align-items:center;gap:12px;position:absolute;top:var(--space);left:50%;transform:translateX(-50%);padding:6px 21px;background:linear-gradient(90deg,transparent,#100f10c7 18% 82%,transparent);border-block:1px solid #d5b98669;text-shadow:0 1px 5px #000}
+#tempo{color:var(--gold);font-size:15px;letter-spacing:1px}#time{font:23px Text}#clock kbd{font-size:14px}
+#calendar{position:fixed;inset:0;display:grid;place-items:center;background:#05070780;backdrop-filter:blur(4px);padding:12px}
+#calendar article{background:linear-gradient(135deg,#242622fa,#0e1212fb);border:1px solid #a48b56;width:min(588px,100%);padding:clamp(18px,4vw,36px);max-height:92dvh;overflow:auto;touch-action:pan-y;box-shadow:0 12px 65px #0009}
+#calendar h2{margin:8px 0 10px;font:30px Title}#calendar p{line-height:1.28;margin:10px 0 18px;font:16px Sans;color:#d4cbba}
+#calendar small,#speaker{color:var(--gold);letter-spacing:2px;text-transform:uppercase;font:13px Sans}
+#calendar button{background:#ffffff07;text-align:left;border:1px solid #ac92594a;padding:10px 12px;font:17px Sans}
+#calendar button:hover,#calendar button:focus-visible{background:#d5b67820;border-color:#ccae70}
+#calendar #done{font:26px Sans;float:right;line-height:20px;border:0;background:none;color:#f8dfac}
+#footRow{display:flex;align-items:center;gap:12px;color:#eddfc5;margin:12px 0 0;font:17px Sans}
+#footLevel{color:var(--gold);text-align:right;min-width:3.3em}
+#footVolume{flex:1;min-width:0;height:36px;margin:0;accent-color:#e4bd7d;touch-action:none}
+#calendar .phases{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.rates{display:flex;gap:6px;margin-top:12px}#calendar .rates button{text-align:center;color:#e3c682;flex:auto}
+#households>div{display:grid;grid-template-columns:1fr 1.4fr 1.4fr;gap:8px;font-size:15px;padding-block:6px;border-bottom:1px solid #dac68c26}#households b{color:#e0c599}
+#speech{position:absolute;transform:translate(-50%,-100%);background:#11130fef;padding:12px 16px;box-shadow:0 6px 18px #0004;border:1px solid #edcd8099;max-width:min(350px,92vw);width:max-content;text-align:center;line-height:1.24;font:18px Text}
+#speech b{display:block;margin-bottom:5px}
+#speech:after{content:'';position:absolute;width:10px;height:10px;bottom:-6px;left:calc(50% - 5px);background:#11130f;border-bottom:1px solid #edcd8099;border-right:1px solid #edcd8099;transform:rotate(45deg)}
+#light{display:none}
+@media(max-width:850px){#clock{left:var(--space);top:76px;transform:none;padding:3px 8px;gap:8px}#time{font-size:19px}#clock kbd{display:none}}
+@media(max-width:490px){#calendar button{font-size:14px;padding:8px 6px}#households>div{font-size:13px}}
+#room{font-variant:small-caps;letter-spacing:.035em}#prompt{white-space:nowrap}kbd{font-size:13px}
+#clock{gap:9px}#tempo{font-size:13px}
+#calendar article{overflow-y:auto}
+#calendar p{line-height:1.37}
+#calendar #households div{font-family:Sans,system-ui}
+@media(min-width:851px) and (max-width:980px){.keys span:nth-child(2){display:flex}.keys span:nth-child(3){display:none}}
+@media(max-width:480px){#time{font-size:17px} #clock{top:61px}}
+</style></head>
+<body>
+<svg class="symbols" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="crest" viewBox="0 0 64 72" stroke-width="1.25">
+<path d="M32 2 61 36 32 70 3 36Z M32 10 54 36 32 62 10 36Z"/>
+<circle cx="32" cy="36" r="20"/><path d="M28 22h8m-7 0v10l-8 13q-2 4 3 4h16q5 0 3-4l-8-13V22M25 39q6-3 14 0"/>
+<circle cx="31" cy="43" r="1.3" fill="currentColor"/><circle cx="35" cy="35" r=".65"/>
+<path d="m32 4 2 5-2 4-2-4zM32 60l2 4-2 5-2-5zM4 36l4-2 4 2-4 2zm48 0 4-2 4 2-4 2z" fill="currentColor"/></symbol>
+<symbol id="money" viewBox="0 0 24 24"><ellipse cx="9" cy="7" rx="7" ry="3"/><path d="M2 7v9c0 3 8 4 10 3M2 11q2 3 8 2m6-6v2"/><circle cx="16.5" cy="15.5" r="5.6"/><path d="m16.5 13-1.6 2.5 1.6 2.5 1.6-2.5z"/></symbol>
+<symbol id="pack" viewBox="0 0 24 24"><path d="M4 10v10q0 1 1 1h14q1 0 1-1V10M8 5V3h8v2M5 5h14l2 6-7 3h-4l-7-3z"/><path d="M10 12h4v4h-4zM7 16v4m10-4v4"/></symbol>
+<symbol id="elixir" viewBox="0 0 24 24"><path d="M8 3h8m-6 0v7l-6 9q-.6 2 2 2h12q2.6 0 2-2l-6-9V3M7 15c2-2 7 2 10 0"/></symbol>
+<symbol id="paper" viewBox="0 0 24 24"><path d="M6 4h12q3 0 3 4h-4m0 9V7q0-3 2-3M4 17V6q0-2 2-2M2 17h15q2 4-1 4H5q-3 0-3-4M7 9h6m-6 4h5"/></symbol>
+<symbol id="coffer" viewBox="0 0 24 24"><path d="M2 20V9q0-4 4-4h12q4 0 4 4v11zM2 11h20M6 5v15M18 5v15M12 11v4"/></symbol>
+</defs></svg>
+<canvas id="view" tabindex="0" aria-label="Tannhags Webergasse in der Ego-Perspektive"></canvas>
+<main id="hud" hidden>
+<header class="place"><svg viewBox="0 0 64 72"><use href="#crest"/></svg><div><small>Tannhag &nbsp;·&nbsp; <span id="floor">Erdgeschoss</span></small><h1 id="room">Alchemistenstube</h1></div></header>
+<button id="clock" aria-label="Uhr und Tageslauf anzeigen"><span id="tempo">Tag 1</span><strong id="time">16∶16</strong><kbd>T</kbd></button>
+<div id="speech" hidden><b id="speaker"></b><span id="quote"></span></div>
+<div class="compass"><b id="direction">N</b><i></i><em></em></div>
+<nav><button id="stash" title="Inventar · I" aria-label="Inventar öffnen"><span><svg><use href="#money"/></svg><b data-gold>0</b></span><span><svg><use href="#pack"/></svg><kbd>I</kbd></span></button>
+<button id="light" title="Tageslauf · T" aria-label="Tageslauf"><svg viewBox="0 0 24 24"><path class="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></g></svg></button>
+<button id="sound" title="Ton · M" aria-label="Ton umschalten"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3z"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/><path class="silent" d="m16 9 6 6m-6 0 6-6"/></svg></button></nav>
+<div id="reticle"></div><button id="prompt" hidden><kbd>E</kbd><span id="verb"></span></button>
+<div id="notice" role="status" hidden></div>
+<div class="goal"><small>Fundstücke</small><div><span id="task">Alvas Nachlass</span><span id="found"></span></div><div id="progress"></div></div>
+<div class="keys"><span><kbd>WASD</kbd> Gehen</span><span><kbd>T</kbd> Tageslauf</span><span><kbd>I</kbd> Inventar</span></div>
+<div id="joystick"><i></i></div></main>
+<div id="calendar" hidden><article role="dialog" aria-modal="true" aria-label="Tageslauf"><button id="done" aria-label="Schließen">×</button><small>Tannhag &nbsp; / &nbsp; Webergasse</small><h2>Ein Tag im Dorf</h2>
+<p>Wähle die Tageszeit oder ändere das Tempo. Die Uhr läuft, sobald du ins Dorf zurückkehrst.</p>
+<div class="phases"><button data-minute="420">07∶00  ·  Aufstehen</button><button data-minute="610">10∶10  ·  Fangspiel</button><button data-minute="1080">18∶00  ·  Heimweg</button><button data-minute="1110">18∶30  ·  Abendessen</button><button data-minute="1290">21∶30  ·  Treppenaufstieg</button><button data-minute="1320">22∶00  ·  Nachtruhe</button></div>
+<div class="rates"><button data-speed="0">Anhalten</button><button data-speed="1">Normal</button><button data-speed="4">4×</button><button data-speed="12">12×</button></div>
+<label id="footRow" for="footVolume">Schritte<input type="range" min="0" max="100" step="1" value="45" id="footVolume"><output id="footLevel" for="footVolume">45 %</output></label>
+<h3>Die drei Haushalte</h3><div id="households"></div>
+<p>Gehe nah heran und richte das Fadenkreuz auf eine Person. Sprich sie mit E an. Mit I öffnest du den Beutel.</p><button id="backyard">Zurück zum Dorfplatz</button></article></div>
+<div id="bag" hidden><aside role="dialog" aria-modal="true" aria-label="Inventar">
+<header><div><small>Alvas Nachlass</small><h2>Inventar</h2></div><button id="close" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="m5 5 14 14m0-14L5 19"/></svg></button></header>
+<div class="line"><svg><use href="#money"/></svg>Goldmünzen<b data-gold>0</b></div>
+<div class="line"><svg><use href="#elixir"/></svg>Alchemistische Elixiere<b data-potion>0</b></div>
+<div class="line"><svg><use href="#paper"/></svg>Schriftrollen<b data-scroll>0</b></div>
+<div class="line"><svg><use href="#coffer"/></svg>Geöffnete Truhen<b id="chests">0 / 2</b></div>
+<h3>Alvas Aufzeichnungen</h3><div id="notes"></div>
+<h3>Im Haus</h3><p>Mit WASD gehen, mit Umschalt laufen. Klicke ins Bild für den Mausblick. Esc gibt den Mauszeiger frei. Alternativ ziehen oder mit Q und R drehen. Richte das Fadenkreuz auf einen Fund und drücke E. Mit T wählst du die Tageszeit, mit M den Ton.</p>
+<footer><button id="leave">Zum Hauptspiel</button><button id="again">Fundstücke zurücksetzen</button></footer></aside></div>
+<div id="curtain"><div><svg viewBox="0 0 64 72"><use href="#crest"/></svg><small>Die Haut des Odûn</small><h2>Die Webergasse</h2><div class="track"><i id="line"></i></div><p id="loadtext" role="status">Das Dorf erwacht …</p><button id="rescue" hidden>Zurück</button></div></div>
+<script>window.HOUSE_GAME=true;window.SOCKETS={"Bed":[0,0.7400000095367432,0],"ChildBed":[0,0.5,0],"DiningChair":[0,0.46000000834465027,0]};</script><script src="Dorf.js"></script>
+</body></html>
