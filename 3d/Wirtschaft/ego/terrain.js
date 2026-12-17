@@ -7,24 +7,37 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js'
 import '@babylonjs/core/Meshes/thinInstanceMesh.js'
+import { Wind } from './wind.js'
+import { Boden } from './patina.js'
+import { picture } from './materials.js'
+import { range } from './people.js'
 
 const { abs, min, max, hypot, sin, cos, PI, floor } = Math
 const clip = (t) => min(1, max(0, t))
 const smooth = (t) => t * t * (3 - 2 * t)
 const lerp = (a, b, t) => a + (b - a) * t
-const hash = (x, y) => {
-  const a = sin(x * 157.3 + y * 491.7) * 43758.5453
-  return a - floor(a)
+// Perlin gradients shared by the terrain and walking surface. An integer hash picks one of
+// 32 unit gradients. Same kind of field as before, about four times faster than hashing
+// with sin(), which matters because a 40 m tile evaluates it some 60 000 times.
+const GX = new Float64Array(32),
+  GZ = new Float64Array(32)
+for (let k = 0; k < 32; k++) {
+  GX[k] = cos((k * PI) / 16)
+  GZ[k] = sin((k * PI) / 16)
 }
-// Perlin gradients shared by the terrain and walking surface.
+function lattice(a, b) {
+  let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263)
+  h = Math.imul(h ^ (h >>> 13), 1274126177)
+  return (h ^ (h >>> 16)) & 31
+}
 function perlin(x, z) {
   const i = floor(x),
     j = floor(z),
     u = x - i,
     v = z - j
   const dot = (a, b) => {
-    const t = hash(a, b) * PI * 2
-    return cos(t) * (x - a) + sin(t) * (z - b)
+    const k = lattice(a, b)
+    return GX[k] * (x - a) + GZ[k] * (z - b)
   }
   return lerp(
     lerp(dot(i, j), dot(i + 1, j), smooth(u)),
@@ -48,6 +61,7 @@ function firmament(scene) {
       vertexSource: `precision highp float; attribute vec3 position;uniform mat4 worldViewProjection;
  varying vec3 eye;void main(){eye=position;gl_Position=worldViewProjection*vec4(position,1.);}`,
       fragmentSource: `precision highp float;varying vec3 eye;uniform float night;uniform float hour;
+uniform float overcast;
  float hash(vec2 p){return fract(sin(dot(p,vec2(65.48,119.7)))*43758.5453);}
  float clouds(vec2 p){vec2 a=floor(p);vec2 b=fract(p);b=b*b*(3.-2.*b);
  return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
@@ -59,18 +73,21 @@ function firmament(scene) {
  vec2 p=d.xz/(h+.16)*2.+hour;
  float c=.49*clouds(p)+.27*clouds(2.4*p)+.14*clouds(5.1*p)+.08*clouds(13.6*p);
  vec3 amber=vec3(1.,.51,.19);
- sky=mix(sky,mix(vec3(.94,.93,.89),amber,dusk*.69),smoothstep(.41,.72,c)*.79);
+ sky=mix(sky,mix(vec3(.94,.93,.89),amber,dusk*.69),smoothstep(.41-.3*overcast,.72-.16*overcast,c)*.79);
+ sky=mix(sky,vec3(.6,.62,.64)*(.82+.24*c),overcast*.7);
+ hot*=1.-.75*overcast;
  sky+=vec3(1.,.72,.38)*pow(hot,24.)*.84+vec3(1.,.93,.84)*pow(hot,2300.)*4.;
  float star=step(.998,hash(floor((d.xy+d.z)*580.)))*smoothstep(0.,.36,h);
  vec3 moonlight=vec3(.043,.061,.106)*(.77+c)+vec3(star*.6);
  gl_FragColor=vec4(mix(sky,moonlight,night),1.);}`,
     },
-    { attributes: ['position'], uniforms: ['worldViewProjection', 'night', 'hour'] },
+    { attributes: ['position'], uniforms: ['worldViewProjection', 'night', 'hour', 'overcast'] },
   )
   shader.backFaceCulling = false
   sky.material = shader
-  return (n, t) => {
+  return (n, t, overcast = 0) => {
     shader.setFloat('night', n)
+    shader.setFloat('overcast', overcast)
     shader.setFloat('hour', ((t - 360) * Math.PI) / 720)
   }
 }
@@ -145,6 +162,23 @@ class Geometry {
       this.face(b, b + sides, a + sides)
     }
   }
+  // Jagged, drooping cone tier with a closed underside. Tips get the light colour.
+  cone(x, y, z, radius, height, sides, inner, outer, phase = 0) {
+    const apex = this.v(x, y + height, z, outer.map((k) => k * 1.12))
+    const ring = []
+    for (let i = 0; i < sides; i++) {
+      const a = (i * 2 * PI) / sides + phase
+      const r = radius * (i % 2 ? 0.74 : 1) * (0.93 + 0.14 * sin(i * 2.7 + phase))
+      ring.push(this.v(x + cos(a) * r, y - (i % 2 ? 0.02 : 0.07) * radius, z + sin(a) * r, i % 2 ? inner : outer))
+    }
+    const hub = this.v(x, y + 0.12 * height, z, inner.map((k) => k * 0.7))
+    for (let i = 0; i < sides; i++) {
+      const p = ring[i],
+        q = ring[(i + 1) % sides]
+      this.face(apex, q, p)
+      this.face(hub, p, q)
+    }
+  }
   mesh(scene, key, mat) {
     const mesh = new Mesh(key, scene),
       data = new VertexData()
@@ -163,7 +197,7 @@ class Geometry {
   }
 }
 
-export function landscape(scene, surfaces, sun, library, snapshot, manager, fast) {
+export function landscape(scene, surfaces, sun, library, snapshot, manager, fast, climate, style = {}) {
   let state = 49575 + snapshot.site.x * 31 + snapshot.site.z
   const rng = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const update = firmament(scene)
@@ -172,22 +206,37 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
   plain.emissiveColor.set(0.024, 0.024, 0.009)
   plain.twoSidedLighting = false
   plain.backFaceCulling = false
+  // Grass, flowers and grain share a material that bends in the wind.
+  const meadow = plain.clone('Wiesengras')
+  meadow.emissiveColor.set(0.03, 0.034, 0.012)
+  const wind = new Wind(meadow, fast ? 0.8 : 1)
   const gravel = new PBRMaterial('M_Stone_Rough', scene)
   gravel.metallic = 0
   gravel.backFaceCulling = false
   gravel.twoSidedLighting = true
   surfaces.apply(gravel)
+  // Ground from the CC0 photo textures of the main game: meadow as albedo, the soil normal
+  // map for both, mud from a second texture. Boden blends them per vertex and adds puddles.
   const soil = new PBRMaterial('M_Erde', scene)
   soil.metallic = 0
+  soil.roughness = 0.92
   soil.backFaceCulling = false
   soil.twoSidedLighting = true
-  surfaces.apply(soil, 4)
+  soil.albedoTexture = picture(scene, 'leafy_grass_diff.jpg')
+  soil.albedoTexture.uScale = soil.albedoTexture.vScale = 0.62
+  soil.bumpTexture = picture(scene, 'forest_ground_04_nor_gl.jpg')
+  soil.bumpTexture.uScale = soil.bumpTexture.vScale = 0.62
+  soil.bumpTexture.level = 0.85
+  soil.invertNormalMapY = true
+  new Boden(soil, climate, picture(scene, 'forest_ground_04_diff.jpg'))
   const tufts = new Geometry(),
     pine = new Geometry(),
     twigs = new Geometry(),
     bush = new Geometry(),
     stone = new Geometry(),
-    blooms = new Geometry()
+    blooms = new Geometry(),
+    hay = new Geometry(),
+    birch = new Geometry()
   for (let i = 0; i < 11; i++) {
     const a = i * 2.39
     tufts.blade(
@@ -198,12 +247,12 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       0.53 * rng() + 0.19,
       0.56 + rng() * 0.68,
       0.03 + 0.026 * rng(),
-      [0.215 + 0.108 * rng(), 0.306 + rng() * 0.13, 0.063],
+      [0.25 + 0.12 * rng(), 0.36 + rng() * 0.15, 0.075],
     )
   }
   for (let i = 0; i < 5; i++) {
     const a = i * 2.377
-    blooms.blade(0, 0, 0, a, 0.34, 0.6, 0.078, [0.16, 0.22, 0.048])
+    blooms.blade(0, 0, 0, a, 0.34, 0.6, 0.078, [0.19, 0.27, 0.06])
     blooms.blade(0, 0.82, 0, a, 0.18, 0.13, 0.084, [0.98, 0.634, 0.106])
   }
   blooms.rod(0, 0, 0, 0, 0.89, 0, 0.022, 0.01, [0.22, 0.351, 0.08], 4)
@@ -225,17 +274,47 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       ])
     }
   }
-  pine.rod(0, 0, 0, 0.012, 1, 0.014, 0.026, 0.002, brown, 8)
-  for (let i = 0; i < 65; i++) {
-    const a = 2.399 * i,
-      y = 0.147 + i * 0.0127,
-      r = (1.03 - y) * (0.216 + rng() * 0.14)
-    const x = r * cos(a),
+  // Fir in drooping, jagged tiers. Smooth normals, dark inside, light tips.
+  // About 200 triangles instead of 600 flat blades, and a closed silhouette.
+  pine.rod(0, 0, 0, 0.004, 0.3, 0.004, 0.032, 0.022, [0.3, 0.19, 0.11], 6)
+  for (let k = 0, tiers = 6; k < tiers; k++) {
+    const f = k / (tiers - 1)
+    const tone = 0.82 + 0.3 * rng()
+    pine.cone(
+      0.006 * k,
+      0.16 + 0.135 * k,
+      0.004 * k,
+      0.42 - 0.31 * f + 0.03 * rng(),
+      0.31 - 0.05 * f,
+      13,
+      [0.045 * tone, 0.11 * tone, 0.07 * tone],
+      [0.13 * tone, 0.27 * tone, 0.13 * tone],
+      rng() * 6,
+    )
+  }
+  // Birch for the Bornland: white bark with dark bands, thin twigs, a loose drooping crown.
+  for (let i = 0; i < 9; i++) {
+    const y0 = i * 0.115,
+      y1 = y0 + 0.115,
+      lean = (y) => 0.05 * (y / 1.04) ** 2
+    const band = i % 3 === 1 ? [0.19, 0.17, 0.15] : [0.8 - 0.05 * (i % 2), 0.78, 0.71]
+    birch.rod(lean(y0), y0, 0, lean(y1), y1, 0, 0.024 - 0.0017 * i, 0.0225 - 0.0017 * i, band, 6)
+  }
+  for (let j = 0; j < 7; j++) {
+    const a = j * 2.4,
+      y = 0.38 + j * 0.075
+    birch.rod(0.02, y, 0, 0.02 + 0.2 * cos(a), y + 0.17, 0.2 * sin(a), 0.006, 0.002, [0.24, 0.21, 0.18], 4)
+  }
+  for (let k = 0; k < 46; k++) {
+    const a = k * 2.399,
+      t = k / 46,
+      y = 0.42 + 0.58 * t + 0.05 * sin(k * 1.7),
+      r = 0.24 * sin(PI * (0.15 + 0.8 * t)) + 0.03
+    const x = 0.03 + r * cos(a),
       z = r * sin(a)
-    const c = [0.086 + rng() * 0.043, 0.18 + 0.07 * rng(), 0.106]
-    pine.blade(0.008, y, 0.006, a, r, 0.005 - r * 0.12, 0.34 * r, c)
-    for (const s of [-1, 1])
-      pine.blade(0.27 * x, y, 0.27 * z, a + s * 0.37, 0.69 * r, -r * 0.23, 0.258 * r, c)
+    const tone = 0.85 + 0.3 * rng()
+    birch.blade(x, y, z, a + 0.6, 0.13, -0.11, 0.034, [0.3 * tone, 0.45 * tone, 0.13 * tone])
+    if (k % 3 === 0) birch.blade(x, y + 0.03, z, a + 2.1, 0.1, -0.08, 0.03, [0.42 * tone, 0.5 * tone, 0.16])
   }
   for (let i = 0; i < 3; i++)
     for (let j = 0; j < 6; j++) {
@@ -255,6 +334,56 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       }
     }
   for (let i = 1; i < 5; i++) stone.face(12, 13 + i, 12 + i)
+  // Trampled straw and hay on the mud, lying flat.
+  for (let i = 0; i < 7; i++)
+    hay.blade(0.18 * cos(i * 2.2), 0.004, 0.18 * sin(i * 2.2), i * 2.2 + 0.4, 0.2 + 0.12 * rng(), 0.012, 0.011, [
+      0.5 + 0.12 * rng(),
+      0.38 + 0.08 * rng(),
+      0.16,
+    ])
+
+  // One draw per kind of plant. Tiles only deliver matrices, the carriers below collect
+  // them. Small plants and grain stay within one tile of the player, trees and hedges
+  // reach the full streaming range.
+  const carriers = new Map()
+  function carrier(key, shape, mat, near, cast = false) {
+    const mesh = shape.mesh(scene, key, mat)
+    // Always drawn, so the bounding box over thousands of instances is never needed.
+    mesh.alwaysSelectAsActiveMesh = true
+    mesh.doNotSyncBoundingInfo = true
+    mesh.setEnabled(false)
+    if (cast) sun.shadow.addShadowCaster(mesh, false)
+    carriers.set(key, { meshes: [mesh], near })
+  }
+  function kitCarrier(kind, mat, near) {
+    const meshes = library.get(kind).map((src) => {
+      const mesh = src.clone(kind + ' · Bestand', null, true)
+      // A shared Babylon geometry would let one matrix buffer overwrite the other.
+      mesh.makeGeometryUnique()
+      mesh.isVisible = true
+      mesh.isPickable = false
+      mesh.alwaysSelectAsActiveMesh = true
+      mesh.doNotSyncBoundingInfo = true
+      if (mat) mesh.material = mat
+      mesh.setEnabled(false)
+      return mesh
+    })
+    carriers.set(kind, { meshes, near })
+  }
+  carrier('Gräser', tufts, meadow, true)
+  carrier('Blüten', blooms, meadow, true)
+  carrier('Äste', twigs, plain, true)
+  carrier('Kiesel', stone, gravel, true)
+  carrier('Stroh', hay, plain, true)
+  carrier('Baumsaum', pine, plain, false, !fast)
+  carrier('Birken', birch, plain, false, !fast)
+  carrier('Gebüsch', bush, plain, false)
+  kitCarrier('Grain', null, true)
+  kitCarrier('Hedge', null, false)
+  // Own copy of the straw material, so beds and racks with the same finish stay still.
+  const straw = carriers.get('Grain').meshes[0].material.clone('Ähren im Wind')
+  for (const m of carriers.get('Grain').meshes) m.material = straw
+  const gust = new Wind(straw, 0.7)
 
   const { plots } = snapshot
   const homes = new Map(manager.homes.map((h) => [h.x + ';' + h.z, h]))
@@ -300,98 +429,101 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       abs(x),
       abs(abs(x) - core + 1.4),
       inTown(x, n) ? abs(n - 20 * Math.round(n / 20)) : 0.72 * abs(n),
+      // The market square is trodden bare, its rim frays into the meadow.
+      max(0, hypot(x, n) - 8.6) * 1.15,
     )
     if (!h) return road
     const side = h.face * (n - h.z)
     return min(road, hypot(1.48 * (x - h.x - 2 * h.face), max(0, side + 4)), abs(side + 7.82) * 1.62)
   }
+  // Multipliers for the meadow photo, whose own colour is dark and realistic.
   const tint = {
-    wheat: [0.61, 0.425, 0.115],
-    barley: [0.58, 0.356, 0.072],
-    cattle: [0.19, 0.336, 0.098],
-    fruit: [0.25, 0.27, 0.078],
-    wine: [0.34, 0.23, 0.09],
-    timber: [0.105, 0.206, 0.068],
-    ore: [0.32, 0.293, 0.255],
+    wheat: [2.7, 2.05, 0.95],
+    barley: [2.55, 1.85, 0.85],
+    cattle: [2, 2.45, 1.55],
+    fruit: [1.95, 2.3, 1.45],
+    wine: [2.25, 2, 1.3],
+    timber: [1.55, 1.85, 1.25],
+    ore: [2.5, 2.35, 2.25],
+  }
+  const lush = [1.75, 2.45, 1.45],
+    dry = [2.55, 2.4, 1.35]
+  // Mud on lanes, the market square and the drip line around every house.
+  function muddy(x, n, d) {
+    const h = lot(x, n)
+    const eaves = h ? clip(1.55 - range(h, x, n) * 1.05 - 0.3 * perlin(x * 1.3 + 2.1, n * 1.3)) : 0
+    return max(clip(1.9 - d), eaves)
   }
   const chunks = new Map(),
     size = 40
   function tile(a, b) {
-    const tiles = []
+    const tiles = [],
+      sets = {}
     state = (((a * 17149) ^ (b * 93911) ^ (snapshot.site.x * 31 + snapshot.site.z)) >>> 0) + 1
     const sx = a * size,
       sn = b * size
-    function scatter(shape, group, key, mat = plain, cast = false) {
+    function pack(key, group, spin) {
       if (!group.length) return
-      const mesh = shape.mesh(scene, key, mat)
       const array = new Float32Array(16 * group.length)
-      group.forEach(([x, n, y, s, h = s, r = s, yaw = 2 * PI * rng()], i) => {
+      group.forEach(([x, n, y, s, h = s, r = s, yaw = spin ? 2 * PI * rng() : 0], i) => {
         Matrix.Compose(
           new Vector3(s, h, r),
           Quaternion.RotationYawPitchRoll(yaw, 0, 0),
           new Vector3(x, y, -n),
         ).copyToArray(array, i * 16)
       })
-      mesh.thinInstanceSetBuffer('matrix', array, 16, true)
-      if (cast) sun.shadow.addShadowCaster(mesh, false)
-      tiles.push(mesh)
-      return mesh
-    }
-
-    function batch(kind, group) {
-      if (!group.length) return
-      const matrix = new Float32Array(group.length * 16)
-      group.forEach(([x, n, y, s, h = s, r = s, yaw = 0], i) =>
-        Matrix.Compose(
-          new Vector3(s, h, r),
-          Quaternion.RotationYawPitchRoll(yaw, 0, 0),
-          new Vector3(x, y, -n),
-        ).copyToArray(matrix, i * 16),
-      )
-      for (const src of library.get(kind)) {
-        const mesh = src.clone(kind + a + '_' + b, null, true)
-        // A shared Babylon geometry would let the last tile overwrite all earlier matrix buffers.
-        mesh.makeGeometryUnique()
-        mesh.isVisible = true
-        mesh.isPickable = false
-        mesh.thinInstanceSetBuffer('matrix', matrix, 16, true)
-        tiles.push(mesh)
-      }
+      sets[key] = array
     }
     const groundModel = new Geometry(),
-      div = fast ? 50 : 68
+      div = fast ? 50 : 68,
+      soilData = []
     for (let j = 0; j <= div; j++)
       for (let i = 0; i <= div; i++) {
         const x = sx + (size * i) / div,
           n = sn + (size * j) / div,
           k = j * (div + 1) + i
         const land = plotAt(x, n)
+        // Smooth noise only. Random values per vertex made the ground speckled.
         const d =
-          lane(x, n) + 0.18 * sin(x * 2 + cos(n * 6)) + 0.41 * perlin(x * 0.72, n * 0.72) + 0.19 * rng()
+          lane(x, n) +
+          0.18 * sin(x * 2 + cos(n * 6)) +
+          0.41 * perlin(x * 0.72, n * 0.72) +
+          0.13 * perlin(x * 2.3 + 7.1, n * 2.3)
         const trail = clip(1.9 - d),
           rut = clip(1.8 - abs(d - 0.54) * 6) * trail
-        const wet = clip(0.31 + perlin(x * 0.32, n * 0.32) * 1.13 + rut * 0.33)
-        const moss = tint[land?.good] || [0.216, 0.256, 0.077]
-        const albedo = moss.map(
-          (c, r) => lerp(c, [0.55, 0.322, 0.172][r], trail) * (0.91 + 0.38 * rng() - 0.56 * wet),
+        const field = land?.good === 'wheat' || land?.good === 'barley'
+        const mud = max(muddy(x, n, d), field ? 0.55 : 0)
+        const spot = clip(0.5 + 0.95 * perlin(x * 0.36 + 13.1, n * 0.36 - 4.7) + 0.3 * perlin(x * 1.2, n * 1.2))
+        const patch = clip(0.5 + 1.4 * perlin(x * 0.09 + 3.7, n * 0.09 - 1.9)),
+          fine = perlin(x * 1.6 - 2.3, n * 1.6 + 5.1)
+        const green = tint[land?.good] || lush.map((c, r) => lerp(c, dry[r], patch))
+        groundModel.v(
+          x,
+          relief(x, n) - 0.02 - 0.055 * rut,
+          -n,
+          green.map((c) => c * (0.93 + 0.14 * fine)),
         )
-        groundModel.v(x, relief(x, n) - 0.02 - 0.015 * rut, -n, albedo)
+        soilData.push(mud, rut, spot)
         groundModel.uv[k * 2] = x * 0.48
         groundModel.uv[k * 2 + 1] = n * 0.48
         if (i < div && j < div)
           groundModel.idx.push(k, k + 1, k + div + 1, k + 1, k + div + 2, k + div + 1)
       }
-    tiles.push(groundModel.mesh(scene, 'Trift ' + a + '/' + b, soil))
+    const ground = groundModel.mesh(scene, 'Trift ' + a + '/' + b, soil)
+    ground.setVerticesData('boden', new Float32Array(soilData), false, 3)
+    tiles.push(ground)
     const grass = [],
       fir = [],
+      birches = [],
       flowers = [],
       bushes = [],
       pebbles = [],
       branches = [],
       wheat = [],
-      rails = []
+      rails = [],
+      litter = []
 
-    for (let i = 0; i < (fast ? 890 : 2020); i++) {
+    for (let i = 0; i < (fast ? 1050 : 2400); i++) {
       const x = sx + rng() * size,
         n = sn + rng() * size,
         h = lot(x, n)
@@ -399,8 +531,14 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       const y = relief(x, n),
         d = lane(x, n),
         land = plotAt(x, n)
-      if (d < 1.38) {
-        if (i % 5 === 0) pebbles.push([x, n, y - 0.031, 0.021 + rng() * 0.086, 0.027, 0.077])
+      const mire = muddy(x, n, d)
+      if (mire > 0.5) {
+        if (i % 7 === 0) pebbles.push([x, n, y - 0.031, 0.021 + rng() * 0.086, 0.027, 0.077])
+        else if (i % 4 === 0) litter.push([x, n, y - 0.03, 0.8 + 0.5 * rng()])
+        continue
+      }
+      if (mire > 0.22) {
+        if (i % 3 === 0) grass.push([x, n, y - 0.05, 0.17, 0.1 + 0.05 * rng(), 0.16])
         continue
       }
       if (land?.good === 'wheat' || land?.good === 'barley') {
@@ -420,13 +558,14 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       const forest = land?.good === 'timber',
         wild = !land && !h
       if (
-        (forest && i % 13 === 0) ||
-        (wild && i % 47 === 0) ||
-        (land?.good === 'fruit' && i % 59 === 0)
+        (forest && i % 15 === 0) ||
+        (wild && i % 54 === 0) ||
+        (land?.good === 'fruit' && i % 68 === 0)
       ) {
         const scale = 3.88 + rng() * 8.05
-        fir.push([x, n, y - 0.21, scale, scale, scale])
-      } else if (i % 35 === 0 && land?.good !== 'cattle')
+        const kind = rng() < (style.birch ?? 0) ? birches : fir
+        kind.push([x, n, y - 0.21, scale * (0.82 + 0.2 * rng()), scale, scale * (0.82 + 0.2 * rng())])
+      } else if (i % 40 === 0 && land?.good !== 'cattle')
         bushes.push([x, n, y - 0.07, s * 2.7, s * 3.1, s * 2.7])
     }
     // Sow in staggered rows; the same parcel mask controls both species and colour.
@@ -460,59 +599,118 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
         if (n >= sn && n < sn + size) rails.push([x, n, relief(x, n), 1, 1, 1, 0])
       }
     }
+    // Ivy every 15 cm instead of every 10 cm. Same look, a third less geometry.
     const vines = new Geometry()
     for (const h of manager.homes.filter(
-      (h) => h.x >= sx && h.x < sx + size && h.z >= sn && h.z < sn + size,
+      (h) => style.ivy !== false && h.x >= sx && h.x < sx + size && h.z >= sn && h.z < sn + size,
     ))
       for (const at of [0.08, 3.9, 8.19, 9.64]) {
         const height = 1.6 + rng() * 4.68
         for (let j = 0; j < 3; j++) {
           let previous = null
           const phase = rng() * 6
-          for (let i = 0; i < height * 10; i++) {
-            const y = i / 10,
+          for (let i = 0; i < height / 0.15; i++) {
+            const y = i * 0.15,
               x = h.x + h.face * (at - 5) + 0.18 * sin(y * 2 + phase) + 0.073 * j,
               z = -h.z + h.face * (4.183 + 0.039 * rng())
             if (previous) vines.rod(...previous, x, y, z, 0.009, 0.006, [0.164, 0.106, 0.045], 4)
             previous = [x, y, z]
             const k = i * 2.39
             const leaf = [0.115 + rng() * 0.084, 0.159 + rng() * 0.187, 0.023]
-            vines.blade(x, y, z, k, 0.191, -0.091, 0.056, leaf)
-            vines.blade(x, y, z, k + 1.63, 0.143, 0.06, 0.062, leaf)
+            vines.blade(x, y, z, k, 0.21, -0.091, 0.062, leaf)
+            vines.blade(x, y, z, k + 1.63, 0.16, 0.06, 0.068, leaf)
           }
         }
       }
     if (vines.pos.length) tiles.push(vines.mesh(scene, 'Efeuranken', plain))
 
-    scatter(tufts, grass, 'Gräser')
-    scatter(blooms, flowers, 'Blüten')
-    scatter(twigs, branches, 'Äste')
-    scatter(stone, pebbles, 'Kiesel', gravel)
-    scatter(pine, fir, 'Baumsaum')
-    scatter(bush, bushes, 'Gebüsch')
-    batch('Grain', wheat)
-    batch('Hedge', rails)
-    return tiles
+    pack('Gräser', grass, true)
+    pack('Blüten', flowers, true)
+    pack('Äste', branches, true)
+    pack('Kiesel', pebbles, true)
+    pack('Stroh', litter, true)
+    pack('Baumsaum', fir, true)
+    pack('Birken', birches, true)
+    pack('Gebüsch', bushes, true)
+    pack('Grain', wheat, false)
+    pack('Hedge', rails, false)
+    return { a, b, meshes: tiles, sets }
   }
-  let last = ''
+  function gather(i, j) {
+    for (const [key, c] of carriers) {
+      const parts = []
+      let total = 0
+      for (const t of chunks.values()) {
+        if (c.near && max(abs(t.a - i), abs(t.b - j)) > 1) continue
+        const part = t.sets[key]
+        if (!part) continue
+        parts.push(part)
+        total += part.length
+      }
+      if (!total) {
+        for (const m of c.meshes) m.setEnabled(false)
+        continue
+      }
+      const all = new Float32Array(total)
+      let o = 0
+      for (const part of parts) {
+        all.set(part, o)
+        o += part.length
+      }
+      for (const m of c.meshes) {
+        m.thinInstanceSetBuffer('matrix', all, 16, true)
+        m.setEnabled(true)
+      }
+    }
+  }
+  // New tiles are built one per frame, nearest first. Crossing a tile border used to
+  // build five tiles at once and stalled a frame for 15 to 25 ms.
+  let last = '',
+    queue = [],
+    centre = [0, 0],
+    primed = false
   function stream(x, n) {
     const i = floor(x / size),
       j = floor(n / size)
     const key = i + ',' + j
-    if (key === last) return
-    last = key
-    for (const [k, list] of chunks) {
-      const [u, v] = k.split(',').map(Number)
-      if (abs(u - i) > 2 || abs(v - j) > 2) {
-        list.forEach((m) => m.dispose())
-        chunks.delete(k)
+    if (key !== last) {
+      last = key
+      centre = [i, j]
+      for (const [k, t] of chunks)
+        if (abs(t.a - i) > 2 || abs(t.b - j) > 2) {
+          t.meshes.forEach((m) => m.dispose())
+          chunks.delete(k)
+        }
+      queue = []
+      for (let u = i - 2; u <= i + 2; u++)
+        for (let v = j - 2; v <= j + 2; v++) if (!chunks.has(u + ',' + v)) queue.push([u, v])
+      queue.sort((p, q) => max(abs(p[0] - i), abs(p[1] - j)) - max(abs(q[0] - i), abs(q[1] - j)))
+      if (!primed) {
+        for (const [u, v] of queue) chunks.set(u + ',' + v, tile(u, v))
+        queue = []
+        primed = true
       }
+      gather(i, j)
+      sun.invalidate?.()
+      return
     }
-    for (let u = i - 2; u <= i + 2; u++)
-      for (let v = j - 2; v <= j + 2; v++) {
-        const k = u + ',' + v
-        if (!chunks.has(k)) chunks.set(k, tile(u, v))
-      }
+    if (!queue.length) return
+    const [u, v] = queue.shift()
+    chunks.set(u + ',' + v, tile(u, v))
+    gather(...centre)
+    sun.invalidate?.()
   }
-  return { stream, relief, limit, plotAt, update }
+  return {
+    stream,
+    relief,
+    limit,
+    plotAt,
+    update(night, t, seconds = 0) {
+      const w = climate.state
+      update(night, t, w['trübung'])
+      wind.time = gust.time = seconds
+      meadow.diffuseColor.set(w.wiese[0], w.wiese[1], w.wiese[2])
+    },
+    carriers,
+  }
 }

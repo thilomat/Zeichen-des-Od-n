@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { AventuriaMacroSimulator as World } from './AventuriaMacroSimulator.ts'
 import { Households, relative, point } from './ego/people.js'
-import { blueprint } from './ego/kit.js'
+import { blueprint, STYLE_MODULES, modulesFor } from './ego/kit.js'
 const files = readdirSync('assets/modules').filter((n) => n.endsWith('.glb')),
   sockets = {}
 for (const name of files) {
@@ -85,6 +85,98 @@ for (let m = 0; m < 1440; m += 0.25) {
 assert(v.tags > 0)
 assert.equal(stair.size, 30)
 assert.equal(down.size, 30)
+// Bornland: Kate ohne Treppe. Alle Wege bleiben frei von Wänden und Möbeln, nur das Kind
+// steigt über die Leiter auf die Polati.
+const bornland = w.settlements.find((s) => s.site.region.id === 'bor' && s.site.kind === 'Dorf')
+const ks = w.activate(bornland.site.id),
+  kv = new Households(ks, sockets, 'kate')
+assert.equal(kv.beds.size, ks.site.population)
+assert(ks.residents.some((r) => / aus /.test(r.name)) && !ks.residents.some((r) => /Alrik|Weber/.test(r.name)))
+let blocked = 0
+const inside = (b, q) => {
+  const c = Math.cos(b.angle ?? 0),
+    s = Math.sin(b.angle ?? 0),
+    dx = q.x - b.x,
+    dn = q.n - b.n
+  return Math.abs(dx * c + dn * s) < b.w / 2 - 0.04 && Math.abs(-dx * s + dn * c) < b.d / 2 - 0.04
+}
+for (const h of kv.homes) {
+  assert.equal(h.style, 'kate')
+  const plan = blueprint(h)
+  const parts = (k) => plan.parts.filter((a) => a.kind === k)
+  assert.equal(parts('Stair').length, 0)
+  assert.equal(parts('Petschka').length, 1)
+  assert.equal(parts('DoorLeaf').length, 2)
+  assert.equal(plan.loot.length, 2)
+  assert(plan.parts.every((o) => files.includes(o.kind + '.glb')), 'Modul fehlt')
+  const own = new Set()
+  for (const person of h.people)
+    for (const slot of [person.seat, person.bed]) {
+      const matches = plan.parts.filter((o) => o.anchor === slot.id)
+      assert.equal(matches.length, 1)
+      assert.deepEqual(point(h, slot.x, slot.n, slot.h), { x: matches[0].x, n: matches[0].n, h: matches[0].h })
+      own.add(slot.loc.x.toFixed(3) + ',' + slot.loc.n.toFixed(3))
+    }
+  const obstacles = plan.boxes.filter((b) => b.h < 0.5 && b.height > 0.3)
+  for (const person of h.people) {
+    const path = kv.route(person)
+    for (const walk of [path.out, path.back, path.up])
+      for (let i = 1; i < walk.length; i++) {
+        const a = walk[i - 1],
+          b = walk[i]
+        if (a.h > 0.3 || b.h > 0.3) continue
+        for (let t = 0; t <= 1; t += 0.05) {
+          const q = { x: a.x + (b.x - a.x) * t, n: a.n + (b.n - a.n) * t }
+          for (const o of obstacles) {
+            const near = [person.seat.loc, person.bed.loc].some((l) => Math.hypot(l.x - o.x, l.n - o.n) < 0.6)
+            if (!near && inside(o, q)) blocked++
+          }
+        }
+      }
+  }
+}
+assert.equal(blocked, 0, 'Weg durch Wand oder Möbel')
+let climbing = new Set()
+for (let m = 0; m < 1440; m += 0.25) {
+  kv.advance(m, 0.25)
+  for (const p of kv.people) {
+    assert(Number.isFinite(p.x + p.n + p.h))
+    const l = relative(p.home, p.x, p.n)
+    if (p.clip === 'Walk' && p.h > 0.01) {
+      assert(p.child && Math.abs(l.x - 3.35) < 0.36, 'Nur das Kind steigt auf die Polati')
+      climbing.add(p.id)
+    }
+    if (m === 1150 || m === 1370) {
+      const slot = m === 1150 ? p.seat : p.bed
+      assert.equal(p.clip, m === 1150 ? 'Sit' : 'Sleep')
+      assert.deepEqual([p.x, p.n, p.h], [slot.loc.x, slot.loc.n, slot.loc.h])
+    }
+  }
+}
+assert.equal(climbing.size, kv.people.filter((p) => p.child).length)
+console.log('OK · Kate', bornland.site.name, kv.homes.length, 'Häuser', kv.beds.size, 'Betten,', climbing.size, 'Kinder auf der Polati')
+// Jeder Ort lädt nur die Module seiner Bauweise. Alles, was seine Häuser brauchen, muss dabei
+// sein, und die Listen in kit.js nennen genau die Module, die nur eine Bauweise verwendet.
+const used = { fachwerk: new Set(), kate: new Set() },
+  all = files.map((f) => f.slice(0, -4))
+for (const id of ['tannhag', 'lowangen', 'land-1', bornland.site.id]) {
+  const snap = w.activate(id)
+  for (const style of ['fachwerk', 'kate'])
+    for (const h of new Households(snap, sockets, style).homes)
+      for (const p of blueprint(h).parts) used[style].add(p.kind)
+}
+used.fachwerk.add('Distant')
+used.kate.add('DistantKate')
+for (const style of ['fachwerk', 'kate']) {
+  const other = style === 'kate' ? 'fachwerk' : 'kate',
+    load = new Set(modulesFor(all, style))
+  for (const k of [...used[style], 'Grain', 'Hedge', 'Wagon', 'Char_Adult', 'Char_Child'])
+    assert(load.has(k), style + ' braucht ' + k)
+  assert(STYLE_MODULES[style].every((k) => all.includes(k)))
+  const only = [...used[style]].filter((k) => !used[other].has(k)).sort()
+  assert.deepEqual(only, [...STYLE_MODULES[style]].sort(), 'STYLE_MODULES.' + style)
+}
+console.log('OK · Module je Bauweise', modulesFor(all, 'fachwerk').length, '/', modulesFor(all, 'kate').length, 'von', all.length)
 const m = t.residents[2],
   id = 'tannhag'
 assert(!w.loot(id, t.residents[1].id, 'chest'))

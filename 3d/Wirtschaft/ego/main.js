@@ -8,6 +8,7 @@ import {
   createSurfaces,
   stream,
   library,
+  modulesFor,
   walker,
   atmosphere,
 } from './kit.js'
@@ -17,6 +18,9 @@ import { arrivals } from './freight.js'
 import { landscape } from './terrain.js'
 import { GOODS, goods } from '../AventuriaWorldData.ts'
 import { footfall } from './footsteps.js'
+import { weather, calendar } from './witterung.js'
+import { chimneySmoke } from './rauch.js'
+import { buildingStyle } from './bauweise.js'
 const $ = (q) => document.querySelector(q),
   canvas = $('#world'),
   veil = $('#veil'),
@@ -52,6 +56,48 @@ $('#escape').onclick = leave
 const pad = (x) => ('0' + floor(x)).slice(-2)
 const clock = (t) => pad(t / 60) + '∶' + pad(t % 60)
 const fmt = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 2 })
+// Writes only when the text changes. The HUD is refreshed every frame, the DOM is not.
+const shown = new WeakMap()
+function text(el, value) {
+  if (shown.get(el) === value) return
+  shown.set(el, value)
+  el.textContent = value
+}
+// Graphics level: auto (device decides), hoch or schnell. Stored per browser,
+// for tests also as ?grafik= on the map page.
+const QUALITY = 'aventurien.grafik'
+const levels = { auto: 'Automatisch', hoch: 'Hoch', schnell: 'Schnell' }
+function quality() {
+  try {
+    const forced = new URLSearchParams(parent.location.search).get('grafik')
+    if (levels[forced]) return forced
+  } catch {}
+  try {
+    const stored = localStorage.getItem(QUALITY)
+    if (levels[stored]) return stored
+  } catch {}
+  return 'auto'
+}
+// Building style for previews: ?bauweise=bornland on the map page builds any place that way.
+function forcedStyle() {
+  try {
+    return new URLSearchParams(parent.location.search).get('bauweise') || ''
+  } catch {
+    return ''
+  }
+}
+// Season and wetness for tests and previews: ?jahreszeit=herbst&naesse=0.9 on the map page.
+function forcedWeather() {
+  try {
+    const q = new URLSearchParams(parent.location.search),
+      out = {}
+    if (q.get('jahreszeit')) out.jahreszeit = q.get('jahreszeit')
+    if (q.has('naesse')) out['nässe'] = Number(q.get('naesse'))
+    return out
+  } catch {
+    return {}
+  }
+}
 let toastTimer
 function toast(text, ms = 3500) {
   clearTimeout(toastTimer)
@@ -103,6 +149,8 @@ async function start() {
   }
   let { state, hero, day } = await request({ cmd: 'enter' })
   const site = state.site
+  const style = buildingStyle(site, forcedStyle())
+  const climate = weather(day + offset, forcedWeather(), style.climate)
   $('#town').textContent = $('#title').textContent = site.name
   $('#region').textContent = site.region.name + ' · ' + site.kind
   const engine = new Engine(canvas, false, {
@@ -111,10 +159,12 @@ async function start() {
     powerPreference: 'high-performance',
   })
   if (engine.webGLVersion < 2) throw Error('Diese Ansicht benötigt WebGL 2.')
-  const fast =
+  const level = quality()
+  const weak =
     /swiftshader|llvmpipe/i.test(engine.getGlInfo()?.renderer || '') ||
     navigator.hardwareConcurrency <= 4 ||
     matchMedia('(pointer:coarse)').matches
+  const fast = level === 'schnell' || (level === 'auto' && weak)
   const scene = new Scene(engine)
   scene.collisionsEnabled = true
   scene.useRightHandedSystem = true
@@ -134,26 +184,29 @@ async function start() {
   }
   resize()
   addEventListener('resize', resize)
-  const light = atmosphere(scene, camera, fast)
+  const light = atmosphere(scene, camera, fast, climate)
   const halo = new HighlightLayer('Interaktion', scene, {
     blurHorizontalSize: 0.56,
     blurVerticalSize: 0.56,
     mainTextureRatio: 0.5,
   })
   const surfaces = createSurfaces(scene, fast)
-  const people = new Households(state, __KIT__.sockets)
+  const people = new Households(state, __KIT__.sockets, style.plan)
   const kit = await library(
     scene,
-    { parts: __KIT__.models.map((kind) => ({ kind })) },
+    { parts: modulesFor(__KIT__.models, style.plan).map((kind) => ({ kind })) },
     surfaces,
     (f) => {
       $('progress').value = 5 + 64 * f
-      $('#loading').textContent = 'Fachwerk und Einrichtung · ' + Math.round(100 * f) + ' %'
+      $('#loading').textContent =
+        (style.plan === 'kate' ? 'Blockhäuser' : 'Fachwerk') + ' und Einrichtung · ' + Math.round(100 * f) + ' %'
     },
+    climate,
   )
   const opened = new Set(state.opened)
   const blocks = stream(scene, kit, light, people, opened)
-  const land = landscape(scene, surfaces, light, kit, state, people, fast)
+  const land = landscape(scene, surfaces, light, kit, state, people, fast, climate, style)
+  const smoke = chimneySmoke(scene, people, kit, climate, fast)
   const move = walker(scene, camera, blocks.local, land.relief, land.limit)
   const freight = arrivals(scene, kit, light, land.relief)
   const sound = audio()
@@ -202,13 +255,21 @@ async function start() {
     )
     aim(hit?.pickedMesh?.metadata?.target)
   }
+  const hud = {
+    clock: $('#clock span'),
+    bag: $('#bag span'),
+    area: $('#area'),
+    room: $('#room'),
+    rose: $('#rose'),
+  }
   function update() {
-    $('#clock span').textContent = 'Tag ' + (day + offset) + ' · ' + clock(now())
-    $('#bag span').textContent = fmt(hero.money) + ' K'
+    text(hud.clock, 'Tag ' + (day + offset) + ' · ' + clock(now()))
+    text(hud.bag, fmt(hero.money) + ' K')
   }
   function redraw(data) {
     const changed = data.day !== day
     day = data.day
+    if (changed) climate.day(day + offset)
     hero = data.hero
     if (data.state) {
       state = data.state
@@ -280,13 +341,40 @@ async function start() {
         row('Einwohner / Häuser', fmt(site.population) + ' / ' + fmt(people.homes.length)) +
         row('Ortskasse', fmt(state.treasury) + ' K') +
         row('Heute eingetroffen', state.deliveries.length + ' Lieferungen') +
-        '<p>WASD zum Gehen, Umschalt zum Laufen, Mausklick zum Umsehen. Mit E sprichst du Personen an und öffnest Türen. Auf dem Handy links laufen und rechts wischen.</p><button id="mute">Schritte · ' +
+        row(
+          'Datum',
+          (({ tag, monat, jahreszeit }) =>
+            (monat === 'Namenlose Tage' ? tag + '. Namenloser Tag' : tag + '. ' + monat) +
+            ' · ' +
+            jahreszeit[0].toUpperCase() +
+            jahreszeit.slice(1))(calendar(day + offset)),
+        ) +
+        '<p>WASD zum Gehen, Umschalt zum Laufen, Mausklick zum Umsehen. Mit E sprichst du Personen an und öffnest Türen. Auf dem Handy links laufen und rechts wischen.</p><div class="belt"><button id="mute">Schritte · ' +
         (sound.muted ? 'Aus' : 'An') +
-        '</button>',
+        '</button><button id="quality">Grafik · ' +
+        levels[level] +
+        (level === 'auto' ? ' (' + (fast ? 'schnell' : 'hoch') + ')' : '') +
+        '</button></div>',
     )
     $('#mute').onclick = () => {
       sound.toggle()
       inventory()
+    }
+    $('#quality').onclick = async () => {
+      if (busy || closing) return
+      const order = Object.keys(levels),
+        next = order[(order.indexOf(level) + 1) % order.length]
+      busy = closing = true
+      try {
+        await transact('clock')
+        try {
+          localStorage.setItem(QUALITY, next)
+        } catch {}
+        location.reload()
+      } catch (e) {
+        busy = closing = false
+        toast(e.message)
+      }
     }
   }
   function hours() {
@@ -556,6 +644,7 @@ async function start() {
     move.joy(0, 0)
     $('#stick b').style.transform = ''
   }
+  let lastScan = -1
   function tick(dt) {
     seconds += dt
     if (dialog.hidden && !busy && !closing && !waiting) {
@@ -571,8 +660,10 @@ async function start() {
     const house = blocks.local(x, n),
       floorUp = move.pos.y > 1.61
     const r = house && relative(house, x, n)
+    climate.time(night, t, seconds)
     land.stream(x, n)
-    land.update(night, t)
+    land.update(night, t, seconds)
+    smoke.update(seconds, t, x, n, night, reset)
     people.advance(t, dialog.hidden ? dt * speed : 0, x, n, reset)
     reset = false
 
@@ -580,40 +671,49 @@ async function start() {
     freight.run(state, t, x, n)
     cast.update(x, n, house, freight.pool)
     light.illuminate(seconds, blocks.lamps, move.pos, night, t, !!house)
-    if (dialog.hidden) scan()
+    // The view ray needs no 60 Hz. Twelve checks per second feel the same.
+    if (dialog.hidden && (seconds - lastScan > 0.083 || !dt)) {
+      lastScan = seconds
+      scan()
+    }
     update()
     const parcel = land.plotAt(x, n)
     const rural =
       abs(x) > abs(state.plots[0].workerSpawn.x) - 9 || abs(n) > abs(state.plots[0].workerSpawn.x) * 1.3
-    $('#area').textContent = house
-      ? floorUp
-        ? 'Obergeschoss'
-        : 'Erdgeschoss'
-      : parcel || rural
-        ? 'Umland'
-        : site.name
-    $('#room').textContent = house
-      ? r.x > 8 && r.n > 2 && r.n < 6
-        ? 'Treppe'
-        : floorUp
-          ? r.x < 4
-            ? 'Schlafkammer'
-            : 'Oberstube'
-          : r.x < 4
-            ? 'Küche'
-            : 'Haus von ' + house.people[0].name
-      : parcel
-        ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha'
-        : rural
-          ? 'Feldweg'
-          : hypot(x, n) < 12
-            ? 'Marktplatz'
-            : abs(x) < 2
-              ? 'Handelsweg'
-              : 'Gassen'
-    $('#rose').textContent = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][
-      ((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8
-    ]
+    let area, room
+    if (house?.style === 'kate') {
+      // Eine Kate hat kein Obergeschoss: Seni im Osten, Stube mit Kücheneck und schönem Eck.
+      area = 'Kate'
+      room =
+        r.x > 6
+          ? 'Seni'
+          : r.x > 2 && r.n > 5.9
+            ? 'Kücheneck'
+            : r.x < 3.2 && r.n < 2.6
+              ? 'Schönes Eck'
+              : 'Stube von ' + house.people[0].name
+    } else if (house) {
+      area = floorUp ? 'Obergeschoss' : 'Erdgeschoss'
+      room =
+        r.x > 8 && r.n > 2 && r.n < 6
+          ? 'Treppe'
+          : floorUp
+            ? r.x < 4
+              ? 'Schlafkammer'
+              : 'Oberstube'
+            : r.x < 4
+              ? 'Küche'
+              : 'Haus von ' + house.people[0].name
+    } else if (parcel || rural) {
+      area = 'Umland'
+      room = parcel ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha' : 'Feldweg'
+    } else {
+      area = site.name
+      room = hypot(x, n) < 12 ? 'Marktplatz' : abs(x) < 2 ? 'Handelsweg' : 'Gassen'
+    }
+    text(hud.area, area)
+    text(hud.room, room)
+    text(hud.rose, ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8])
   }
   $('progress').value = 87
   $('#loading').textContent = 'Licht, Vegetation und Gassen'
@@ -631,6 +731,9 @@ async function start() {
       engine,
       scene,
       light,
+      climate,
+      style,
+      smoke,
       camera,
       people,
       blocks,

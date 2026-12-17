@@ -1,0 +1,213 @@
+{
+  "stand": "2026-12-17",
+  "hinweis": "Eigene, kurze Zusammenfassung aus den genannten Spielhilfen, keine Zitate. 'S.' sind gedruckte Seitenzahlen, 'PDF-S.' Seiten der eingescannten Bände. Werte unter 'spiel' steuern den Generator im Ortsbesuch.",
+  "bauarten": {
+    "quelle": "Ritterburgen und Spelunken S. 181 (Bauweisen), 184 (feuerfeste Dächer), 185 (Fenster). Verbreitung mit den Regionskürzeln und Klammern so, wie der Band sie druckt.",
+    "kuerzel": {
+      "BOR": "Bornland", "THO": "Thorwal", "HOR": "Horasreich", "GAR": "Garetien", "WEI": "Weiden",
+      "TOB": "Tobrien", "ALB": "Albernia", "AND": "Andergast", "ALM": "Almada", "SVE": "Svelltland",
+      "ORK": "Orkland", "ARA": "Aranien", "MHA": "Mhanadistan", "GOR": "Gorien", "KHU": "Khunchom",
+      "THA": "Thalusien", "KHO": "Khôm", "MAR": "Maraskan", "ALA": "Al'Anfa", "MEN": "Mengbilla",
+      "BRA": "Brabak", "NIV": "Nivesenland", "ZYK": "Zyklopeninseln"
+    },
+    "bretterbau": { "was": "Dünne Bretter auf einem Holzgerüst: billig, zugig, auch von Laien gebaut.", "verbreitung": "überall außer FIR, GLO, KHO" },
+    "bohlenbau": { "was": "Ganze Stämme überlappend gestapelt wie beim nordländischen Blockhaus, dicke und schützende Wände.", "verbreitung": "überall außer FIR, GLO, KHO" },
+    "fachwerk": { "was": "Balkenrahmen, die Gefache aus Flechtwerk mit Lehm und Häckselstroh. Im Norden und in der Mitte üblich, im Süden und im tulamidischen Südosten kaum.", "verbreitung": "RIV, BOR, TOB, WEI, SVE, THO, ORK, AND, ALB, GAR, ALM, HOR, (GAL), (RHA), (XER)" },
+    "lehmbau": { "was": "Luftgetrocknete Lehmziegel, oft verputzt und bemalt. Mehr als drei Obergeschosse trägt der Ziegel nicht.", "verbreitung": "ARA, (ORO), MHA, GOR, KHU, THA, ALM, KHO, ART, (MAR), SHI, ALA, MEN, BRA, CHA" },
+    "steinbau": { "was": "Gebrannte Ziegel oder behauener Stein. Zeichen von Wohlstand und feuersicher, manche Städte schreiben ihn für Neubauten vor.", "verbreitung": "ALB, AND, ZWE, WEI, BOR, GAR, TOB, (GAL), (RAH), (XER), ALM, HOR, ZYK, ARA, (ORO), MHA, (MAR), (SKR), SHI, MEN, ALA, BRA, CHA" },
+    "fenster": { "was": "Luken mit Holzläden, besser geöltes Papier oder Schweinsblase. Glas, meist kleine Butzenscheiben in Blei, ist ein Vermögen wert.", "verbreitung": "Luken und Ölpapier überall, Glas HOR, ARA, MHA, GOR, KHU, ALA" },
+    "daecher": { "was": "Gegen Funkenflug gebrannte Ziegel, Schindeln aus Schiefer oder Steineiche, mancherorts Leder.", "verbreitung": "überall außer FIR, NIV, GLO, WAL" }
+  },
+  "regionen": {
+    "gar": "mittelreich", "kos": "mittelreich", "wei": "mittelreich", "tob": "mittelreich", "gre": "mittelreich",
+    "nma": "mittelreich", "rom": "mittelreich", "per": "mittelreich", "bei": "mittelreich", "alb": "mittelreich",
+    "and": "mittelreich", "nos": "mittelreich", "sve": "mittelreich", "ork": "mittelreich",
+    "bor": "bornland",
+    "tho": "thorwal", "gjal": "gjalskerland", "nor": "thorwal",
+    "tul": "tulamidenlande", "ara": "tulamidenlande", "tha": "tulamidenlande",
+    "kho": "khom",
+    "hor": "horasreich", "alm": "horasreich", "zy": "horasreich"
+  },
+  "orte": { "festum": "festum", "vallusa": "festum" },
+  "stile": {
+    "mittelreich": {
+      "name": "Mittelreich: Weiden, Greifenfurt, Garetien, Tobrien",
+      "spielbar": true,
+      "haus": "Fachwerkhaus mit steinernem Erdgeschoss, wie bisher im Ortsbesuch",
+      "stadt": "In Baliho schmale, tiefe Fachwerkhäuser, meist nur das Erdgeschoss aus Stein; die spitzen Giebel kragen über und berühren sich fast über der Gasse.",
+      "land": "In Greifenfurt kleine Weiler aus drei, vier Gehöften: lehmverputzte Blockhäuser oder Bruchsteinbauten, oft ein Raum für Mensch und Vieh. Größere Höfe als niedrige Vierseithöfe aus Bruchstein mit Stein- oder Schindeldach.",
+      "tobrien": "Langer Hof, zur Hälfte Bruchstein, darüber Fachwerk mit Lehm und Stroh. An der Küste Reet, im Inland Holz- oder Schieferschindeln. Zwei hölzerne Wolfsköpfe am Giebel gegen Geister. Stall und Wohnküche unter einem Dach.",
+      "hallenhaus": "Mensch und Vieh unter einem Dach, typisch für Viehbauern in Tobrien, Weiden, Darpatien, im südlichen Bornland und im Svelltland.",
+      "dorfformen": {
+        "Streudorf": "Höfe unregelmäßig um einen Dorfplatz mit Brunnen und Peraine-Tempel (Wulfenhag, Tobrien)",
+        "Angerdorf": "Höfe um einen langen Anger mit Weiher, Gasthaus, Schmiede und Tempel (Gerbaldsruh, Garetien)",
+        "Reihendorf": "Höfe in gleichem Abstand an der Straße, das Ackerland direkt dahinter (Retosgrund, Garetien)"
+      },
+      "bauarten": { "ueblich": ["fachwerk", "steinbau", "bohlenbau", "bretterbau"], "hinweis": "Luken und Ölpapier, Glas teuer und selten" },
+      "spiel": { "grundriss": "fachwerk" },
+      "quellen": [
+        { "titel": "Schild des Reiches", "seiten": "PDF-S. 35 (Greifenfurt), 76 (Baliho), 93 (Tobrien)" },
+        { "titel": "Ritterburgen und Spelunken", "seiten": "S. 70–72 (Dorfformen), 76–77 (Hallenhaus, Dreiseithof)" },
+        { "titel": "Geographia Aventurica", "seiten": "PDF-S. 10 (Hausbau und Architektur)" }
+      ]
+    },
+    "festum": {
+      "name": "Festum und Vallusa",
+      "spielbar": false,
+      "wand": "rote Ziegelwände, weiß gekalkt, getragen von Fachwerk aus dunklem Tannenholz",
+      "dach": "steile Spitzgiebel mit grauen Holzschindeln",
+      "laeden": "Fensterläden in den Stadtfarben Rot und Weiß",
+      "gassen": "gepflastert, mit einer Rinne in der Mitte",
+      "umsetzung": "Fachwerkhaus mit eigenen Farben und Schindeln; braucht nur neue Materialvarianten.",
+      "bauarten": { "ueblich": ["steinbau", "fachwerk"], "hinweis": "BOR steht bei Fachwerk und Steinbau, passend zu Ziegeln und Tannenfachwerk" },
+      "spiel": { "grundriss": "fachwerk" },
+      "quellen": [
+        { "titel": "Die Winterwacht", "seiten": "S. 30–31 (Festumer Stil, Neu-Jergan)" },
+        { "titel": "Festumer Schatten", "seiten": "Treppenhaus in Rot und Weiß" }
+      ]
+    },
+    "bornland": {
+      "name": "Bornland: Dörfer und kleine Städte",
+      "spielbar": true,
+      "haus": "Kate in Blockbauweise",
+      "wand": "Blockbau aus Rundstämmen, die Fugen mit Moos, Lehm, Tierhaar und Pflanzenfasern gestopft. Außen ein Erdwall gegen die Kälte, darauf Bänke (Sawalinka).",
+      "dach": "Stroh oder Schilf, bei armen Katen schwarz geworden, oder ganz aus Holz. Immer eine hohe Spitze, oft mit einer Tierfigur aus Holz oder Messing. Bei Holzdächern geschnitzte Windbretter am Giebel.",
+      "fenster": "Geschnitzte Rahmen, im Dorf mit geöltem Pergament oder Schweinsblase statt Glas. Bauernhäuser werden fast nie gestrichen; in Norburg und Ouvenmas dagegen bunt bemalte Holzhäuser.",
+      "grundriss": "Rechteckiger Wohnraum ohne Zwischendecke, davor ein kleiner Anbau (Seni) als Windfang, Lager und manchmal Schlafraum. Ein Balken (Matka) trennt den öffentlichen vom privaten Teil.",
+      "feuer": "Die Petschka nimmt etwa ein Viertel des Raums ein und steht neben dem Eingang. Man kocht, backt und schläft darauf (Leschanka). Wenige haben einen Schornstein, sonst Qualm und verrußte Wände.",
+      "einrichtung": [
+        "Kücheneck vor dem Ofenloch, mit buntem Vorhang abgetrennt, dort oft die Kellerluke",
+        "schönes Eck schräg gegenüber dem Ofen: Schrein der Travia oder Peraine, großer Esstisch, das Wertvollste des Hauses",
+        "Eck der Hausherren mit kargem Bett, darunter ein Werkzeugkasten",
+        "Bänke an den freien Wänden, darüber Regale und Haken",
+        "Polati: Bretterboden vom Ofen bis zur Wand, Platz für Kinder und Katzen"
+      ],
+      "arme_kate": "Verrußte Vorderkammer als Küche, Esszimmer und Schlafraum; offener Kamin mit Torf, Schwenkbaum für den Kessel; kleine Treppe in die halb eingegrabene Vorratskammer; hintere 'weiße Kammer' aus hellem Birkenholz.",
+      "nebenbauten": [
+        "Banja: ein Raum mit Windfang, nur ein kleines Rauchloch, Feuer aus Birkenholz",
+        "beschnitzte Pfähle vor vielen Häusern der Hohemark, dem Volksheiligen Ornald Drachenzwinger geweiht",
+        "Palisade um Dorf oder Herrensitz, in der Hohemark oft ein gemauerter Wehrturm in der Mitte",
+        "Travia-Schrein als gedrungenes Haus mit geschnitzten Balken"
+      ],
+      "dorf": "Frondorf: alles wird vom Herrenhof am Ende einer Stichgasse beherrscht, mit Haupthaus, Wehrturm, Stall, Scheune, Schmiede, Backhaus, Götterkapelle und Wassermühle. Kleinere Städte drängen sich um Burgen, davor die Hütten der Leibeigenen, oft mit Palisade.",
+      "herrenhaus": "Ussadba: Zufahrtsallee, Tor oder Bogen, Vorhof, Herrenhaus mit Schnitzereien, Säulen und Portal, meist eingeschossig, dahinter Park und Terrasse.",
+      "natur": "Moor, Birken, Kiefern; die gestampften Lehmgassen werden im Frühling und Herbst zu Schlamm.",
+      "bauarten": { "ueblich": ["bohlenbau", "bretterbau", "fachwerk", "steinbau"], "hinweis": "Im Dorf Bohlenbau; geöltes Pergament oder Schweinsblase statt Glas" },
+      "spiel": {
+        "grundriss": "kate",
+        "birken": 0.55,
+        "efeu": false,
+        "klima": { "nässe": 0.05, "trübung": 0.06, "schnee": 0.12, "moos": 0.05 }
+      },
+      "namen": {
+        "hinweis": "Auswahl aus Die Winterwacht S. 58. Leibeigene haben oft keinen Nachnamen und werden nach ihrem Dorf genannt.",
+        "vornamen": "Agafja Aglaja Anja Danja Halina Jadwiga Ljubawa Marfa Marjana Mila Oljana Uljana Artjom Danilo Demjan Jakow Kasimir Kosma Luka Mikolaj Miron Radko Semjon Wadim",
+        "familien": "Baerow Bornsky Donsemkin Firnske Gerberow Hollerow Ilmensen Larinow Ruderow Sewerski Timpski Wulfski"
+      },
+      "quellen": [
+        { "titel": "Das Unbekannte Bornland", "seiten": "S. 3 (Bauernhaus, Ussadba), 4 (Einrichtung), 8 (Banja)" },
+        { "titel": "Ritterburgen und Spelunken", "seiten": "S. 70 (Frondorf Gartangen), 85–87 (Latinkas Kate), 181 und 185 (Bauweisen, Fenster)" },
+        { "titel": "Die Winterwacht", "seiten": "S. 7 (Semkinskoje), 17 und 19 (Palisaden, Pfähle, Wehrturm), 42 (Norburg), 46 (Ouvenmas), 58 (Namen)" }
+      ]
+    },
+    "thorwal": {
+      "name": "Thorwal",
+      "spielbar": false,
+      "haus": "Langhaus (Jolskrim)",
+      "wand": "große Bruchsteine oder schwere Holzbalken",
+      "dach": "Walmdach bis sechs Schritt hoch, aus dicken Bohlen wie ein Schiff gebaut und bis fast zum Boden gezogen, mit Schilfstroh gedeckt und mit Gras gestopft. Der First ist wie ein Kiel geformt, vorn und hinten geschnitzte Drachen und Seeschlangen gegen Übel.",
+      "masse": "etwa 20 × 8 Schritt, rund zwölf Menschen je Langhaus",
+      "fenster": "keine, nur schmale Lüftungsschlitze; große Türen in den Giebeln oder in seitlichen Anbauten",
+      "innen": [
+        "Halla mit fünf Säulen in der Mitte",
+        "Fellbänke an den Seiten: tags Sitz, nachts Schlafplatz",
+        "zwei gemauerte Feuerstellen, Kessel an Ketten von Deckenhaken",
+        "Hochsitz des Hetmanns auf einem Podest",
+        "bunte Tücher trennen den Schlafplatz von Kindern und Dienern ab",
+        "Viehställe unter demselben Dach"
+      ],
+      "dorf": "Ottaskin: kreisrund, Erdwall mit Palisade auf dem Grat, wo der Boden es zulässt ein Graben. Vier Tore nach den Himmelsrichtungen mit hölzernen Tortürmchen. Zwei gerade Straßen teilen den Innenhof in Viertel, in jedem vier Langhäuser im Karree, in der Mitte die größere Festhalle der Hetleute mit dem Schatz.",
+      "stadt": "Im thorwalschen Teil der Stadt Thorwal gibt es keine Gasthäuser, jedes Langhaus ist gastfrei. Enqui steht überwiegend auf Pfählen.",
+      "umsetzung": "Neuer Grundriss 20 × 8 Schritt, im Simulator neue Hausplätze im Ring (houseSite) und etwa zwölf Bewohner je Haus statt zwei, Wege ohne Treppe, Schlafplätze auf den Bänken.",
+      "bauarten": { "ueblich": ["bohlenbau", "bretterbau", "fachwerk"], "hinweis": "THO steht nicht in der Liste des Steinbaus" },
+      "spiel": { "grundriss": "fachwerk", "geplant": "langhaus" },
+      "quellen": [
+        { "titel": "Ritterburgen und Spelunken", "seiten": "S. 33–34 (Ottaskin Hjalsvidra mit Plan), 171–172 (Langhaus der Albatros-Ottajasko)" },
+        { "titel": "Geographia Aventurica", "seiten": "PDF-S. 10, 31 (Thorwal), 36 (Enqui)" },
+        { "titel": "Für die Ewigkeit", "seiten": "Langhäuser der Ottaskin in Enqui, Fischerdorf auf Stelzen" }
+      ]
+    },
+    "gjalskerland": {
+      "name": "Gjalskerland",
+      "spielbar": false,
+      "haus": "vorläufig wie das Thorwaler Langhaus",
+      "hinweis": "In den hochgeladenen Bänden kaum beschrieben. Vor dem Bau mit 'Die Gestade des Gottwals' prüfen.",
+      "bekannt": "Haeradi als Sippendörfer, sechs Ur-Haeradi (Niellyn, Dhartaech, Lyrgach, Alrudh, Mortakh, Rayyadh); Dhartaech ist zum Schutz vor Thorwalern stark befestigt. Land aus Küste, Hochland, Heide, Moor und Tundra. Die Sippe erkennt man am Muster des Rocks (Eudach).",
+      "annahme": "Langhäuser passen auch für bäuerliche Sippen anderswo im Norden (Ritterburgen S. 172). Wände aus Feldstein oder Stämmen, Dach aus Gras oder Heide, Sippenfarben an Tüchern und Türen.",
+      "bauarten": { "ueblich": ["bohlenbau", "bretterbau"], "hinweis": "Kein eigenes Kürzel im Band; Bretter- und Bohlenbau gelten fast überall" },
+      "spiel": { "grundriss": "fachwerk", "geplant": "langhaus" },
+      "quellen": [
+        { "titel": "Ritterburgen und Spelunken", "seiten": "S. 172 (Langhaus für Sippen im Norden)" },
+        { "titel": "Geographia Aventurica", "seiten": "PDF-S. 30–31 (Thorwal und das Gjalskerland)" },
+        { "titel": "Wiki Aventurica", "seiten": "Gjalskerland, Haerad, Lyrgach, Dhartaech" }
+      ]
+    },
+    "tulamidenlande": {
+      "name": "Tulamidenlande, Aranien, Thalusien",
+      "spielbar": false,
+      "haus": "Hofhaus mit Flachdach",
+      "wand": "vor allem weiße Lehmziegel und heller Sandstein, bei Prunkbauten weißer Marmor; in Rashdul roter Sandstein und rötlich-gelber Lehm",
+      "dach": "Flachdach, oft mit Beeten oder Dachgarten; an Prunkbauten Kuppeln und schlanke Zwiebeltürme. In Türmen und Erkern steckt meist ein Malgaf, ein Windfang mit Wassergefäß zum Kühlen.",
+      "grundriss": "Größere Häuser: Räume um einen Innenhof mit umlaufendem Arkadengang, im Hof ein Brunnen und manchmal Obstbäume; ein schmaler überdachter Gang führt zur Gasse. Nach außen wehrhaft, kleine Fenster wie Schießscharten.",
+      "kleine_haeuser": "Schlichte Quader mit Flachdach, schmale Fenster, davor Matten aus Palmbast gegen Hitze und Ungeziefer. In Hanglagen verschachtelte Häuser und Wohntürme aus Lehmziegeln mit durchbrochen geschnitzten Läden (Vishia).",
+      "bauernhof": "Viereckhof für zwanzig bis dreißig Verwandte aus Lehmziegeln, außen fünf Schritt hoch, schlicht und abweisend; die Wohnräume oben über eine Galerie. Verbreitet in Aranien, Mhanadistan, Thalusien und den größeren Oasen der Khôm.",
+      "dorf": "Sippendorf ohne Durchgangsstraße: Ein Stichweg führt zum Dorfplatz mit Brunnen, Badehaus und Schrein. Die ummauerten Höfe haben ihre Eingänge am Ende kurzer Sackgassen, eine Wehrmauer umgibt das Dorf. Gegenüber dem Dorfeingang an der Landstraße oft eine Karawanserei.",
+      "umsetzung": "Neuer Grundriss mit Hof und Flachdach, Dach begehbar; neue Bodentexturen (Sand, Lehm), Palmen und Kakteen.",
+      "bauarten": { "ueblich": ["lehmbau", "steinbau"], "hinweis": "Glas in Aranien, Mhanadistan, Gorien und Khunchom" },
+      "spiel": { "grundriss": "fachwerk", "geplant": "hofhaus" },
+      "quellen": [
+        { "titel": "Land der Ersten Sonne", "seiten": "S. 50–51 (Architektur und Siedlungsweise), 84–86 (Rashdul)" },
+        { "titel": "Ritterburgen und Spelunken", "seiten": "S. 70 (Sippendorf Ayshabad), 82–85 (Shalimars Heimstatt)" },
+        { "titel": "Raschtuls Atem", "seiten": "PDF-S. 56 (Vishia)" },
+        { "titel": "Geographia Aventurica", "seiten": "PDF-S. 10, 74 (Lehmziegeldörfer in Mhanadistan)" },
+        { "titel": "Wiki Aventurica", "seiten": "Tulamidischer Stil" }
+      ]
+    },
+    "khom": {
+      "name": "Khôm und Oasen der Novadis",
+      "spielbar": false,
+      "haus": "Zelt und Lehmhaus",
+      "zelte": "Aram aus dem Filz von Schafen und Ziegen, manche Stämme nehmen Leder. Groß genug für etwa zwanzig Menschen, getragen von einem Mittelpfosten und vier Seitenpfählen, die reich beschnitzt oder bemalt sind. Lager ohne feste Ordnung am windgeschützten Fuß einer Düne.",
+      "oase": "In der Mitte der Funduq: Speicher, Fluchtburg, Sitz des Scheichs und Versammlungsort. Darum kleine Lehmbauten der angesehenen Familien, in größeren Oasen auch Zeughaus und Gemeinschaftsstall. Die meisten Novadis leben auch in der Oase in Zelten. Oft schützt eine mannshohe Hecke aus Kakteen.",
+      "pflanzen": "dreistöckig: oben Dattel- und Kalifenpalmen, darunter Feigen, Mandeln, Granatäpfel, Tamarisken, am Boden Hirse, Zwiebeln, Gurken, Melonen",
+      "staedte": "Keft fast nur aus einstöckigen Lehmhäusern ohne Kuppel und Turm, jede Sippe in einer eigenen verwinkelten Anlage mit Höfen und Ställen. In Unau Häuser aus Lehm oder hellen Ziegeln mit Flachdach, winzigen Fenstern und angebauten Ställen, Zisternen mit Klappdeckel.",
+      "karawanserei": "drei Geschosse, Flachdach mit Brüstung, großer Innenhof mit Säulengang, Zisterne aus dem Dachwasser, daneben ein ummauerter Hof mit Ställen, Schmiede und Sattlerei; dicke Lehmwände, kleine Fenster, weiße Tünche",
+      "bauarten": { "ueblich": ["lehmbau"], "hinweis": "KHO ist bei Bretter- und Bohlenbau ausdrücklich ausgenommen" },
+      "spiel": { "grundriss": "fachwerk", "geplant": "zelt" },
+      "quellen": [
+        { "titel": "Raschtuls Atem", "seiten": "PDF-S. 35 (Karawanserei), 36 (Keft), 38 (Oasen), 42 (Unau), 72–73 (Zelte)" },
+        { "titel": "Die Goldene Stadt", "seiten": "Oase mit Funduq des Scheichs" },
+        { "titel": "Landkartenset Wüstenreiche", "seiten": "Stadtpläne Keft, Mherwed, Thalusa, Unau und eine Oase" }
+      ]
+    },
+    "horasreich": {
+      "name": "Horasreich: Liebliches Feld, Almada, Zyklopeninseln",
+      "spielbar": false,
+      "haus": "Hofvilla",
+      "wand": "weiß verputzt, auf dem Land im Covernischen Landhausstil",
+      "dach": "flacher als im Norden, rötliche Ziegel",
+      "fenster": "kleiner als im Norden, Häuser werden oft zusammengebaut",
+      "grundriss": "Landvilla: die meisten Räume liegen um einen offenen Hof und sind nur von dort zu erreichen. Der Hof ist als breiter Laubengang fast bis zur Mitte überdacht. Pferdestall und Remise haben eigene Tore nach außen, das übrige Vieh steht in getrennten Ställen.",
+      "stadt": "Yaquirtaler Stil mit Spitztürmen, Erkern und Veranden; im neogüldenländischen Stil große Höfe, Kuppeln und Arkaden; im Lieblichen Feld Fußbodenheizungen (Hypokaustum).",
+      "hinweis": "'Reich des Horas' fehlt noch, danach verfeinern.",
+      "bauarten": { "ueblich": ["steinbau", "fachwerk"], "hinweis": "Glas ist im Horasreich verbreitet" },
+      "spiel": { "grundriss": "fachwerk", "geplant": "hofvilla" },
+      "quellen": [
+        { "titel": "Ritterburgen und Spelunken", "seiten": "S. 79–81 (Domna Ascanitas Villa)" },
+        { "titel": "Geographia Aventurica", "seiten": "PDF-S. 10 (Hausbau und Architektur)" },
+        { "titel": "Patrizier und Diebesbanden", "seiten": "S. 112 (Palast im Stil eines horasischen Stadtpalazzos)" },
+        { "titel": "Wiki Aventurica", "seiten": "Covernischer Landhausstil, Yaquirtaler Stil, Neogüldenländischer Stil" }
+      ]
+    }
+  }
+}

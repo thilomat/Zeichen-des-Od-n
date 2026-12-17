@@ -3,6 +3,15 @@ import { ProceduralTexture } from '@babylonjs/core/Materials/Textures/Procedural
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
 
+// CC0 photo textures of the main game in ../Texturen (Poly Haven). The offline build embeds
+// them as data URLs in EGO_TEXTURES, studio.mjs copies them next to Siedlung.html otherwise.
+export function picture(scene, name) {
+  const url = globalThis.EGO_TEXTURES?.[name] || './Texturen/' + name
+  const texture = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE)
+  texture.anisotropicFilteringLevel = 8
+  return texture
+}
+
 // All coordinates are periodic. The same scalar height field drives colour, tangent normals and roughness.
 // mapIndex 0 = linear albedo multiplier, 1 = tangent normal, 2 = AO / perceptual roughness / metallic.
 ShaderStore.ShadersStore.weavePixelShader = `
@@ -65,11 +74,23 @@ void main(){
    relief=.17*mid+.25*dust-.24*rust;
    tint=mix(vec3(.61+.32*fibre),vec3(.75,.31,.16),rust);
    rough=.27+.43*rust+.19*dust;
- }else{
+ }else if(style<4.5){
    float gravel=.33*mid+.4*fibre+.2*dust;
    relief=.25*a+.52*gravel+.13*wet;
    tint=vec3(.22+.94*gravel+.15*a);
    rough=.48+.31*a+.17*fibre;
+ }else{
+   // Turf for the ground: crossing blades, clumps and a few bare specks. Low contrast,
+   // so the vertex colours of meadow, field and path still decide the look.
+   float s1=band(uv+vec2(.021*mid,0.),vec2(128.,32.));
+   float s2=band(uv.yx+vec2(.017*a,0.),vec2(128.,32.));
+   float blades=max(s1,s2);
+   float clump=n(uv,16.);
+   float speck=smoothstep(.8,.97,band(uv,vec2(64.)));
+   relief=.5*blades+.28*clump+.12*dust-.34*speck;
+   tint=vec3(.8+.3*blades+.12*clump-.3*speck);
+   tint.r*=1.+.08*speck;
+   rough=.8+.14*clump;
  }
  vec3 normal=normalize(vec3(-dFdx(relief)*1.59,-dFdy(relief)*1.59,1.));
  vec3 orm=vec3(clamp(.84+.25*relief,0.,1.),clamp(rough,.09,.98),1.);
@@ -131,6 +152,7 @@ export function createSurfaces(scene, low) {
     m.useMetallnessFromMetallicTextureBlue = true
     m.useAmbientOcclusionFromMetallicTextureRed = true
     m.roughness = kind === 3 ? 0.89 : 1
+    if (kind === 5 && m.bumpTexture) m.bumpTexture.level = 0.7
     m.invertNormalMapX = false
     m.invertNormalMapY = true
     return m

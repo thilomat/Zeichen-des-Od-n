@@ -967,11 +967,19 @@ function residentsOf(
       }
     }
   while (children-- > 0) byBed.push(null)
-  const first =
-    'Alrik Mira Bero Selma Korbin Aga Tammo Fina Jost Merle Enno Ada Rike Falk Wulf Edda Firunja Loran Ola Nevin'.split(
-      ' ',
-    )
-  const last = 'Weber Birkenfeld Hain Lohmann Au Ried Birk Rabenau Mühlenbach Steinbach'.split(' ')
+  // Bornländische Namen nach Die Winterwacht S. 58. Leibeigene tragen oft keinen Nachnamen
+  // und werden nach ihrem Dorf gerufen.
+  const bornland = s.site.region.id === 'bor'
+  const first = (
+    bornland
+      ? 'Agafja Aglaja Anja Danja Halina Jadwiga Ljubawa Marfa Marjana Mila Oljana Uljana Artjom Danilo Demjan Jakow Kasimir Kosma Luka Mikolaj Miron Radko Semjon Wadim'
+      : 'Alrik Mira Bero Selma Korbin Aga Tammo Fina Jost Merle Enno Ada Rike Falk Wulf Edda Firunja Loran Ola Nevin'
+  ).split(' ')
+  const last = (
+    bornland
+      ? 'Baerow Bornsky Donsemkin Firnske Gerberow Hollerow Ilmensen Larinow Ruderow Sewerski Timpski Wulfski'
+      : 'Weber Birkenfeld Hain Lohmann Au Ried Birk Rabenau Mühlenbach Steinbach'
+  ).split(' ')
   const areas = new Map<Job, typeof plots>()
   for (const p of plots) {
     const a = areas.get(p.job) ?? []
@@ -1006,7 +1014,11 @@ function residentsOf(
     const special = fixed[i],
       bedId = special?.[0] ?? id + '/bed/' + i
     const rng = roll(hash(id + '#' + i)),
-      name = special?.[1] ?? first[floor(rng() * first.length)] + ' ' + last[floor(rng() * last.length)]
+      name =
+        special?.[1] ??
+        first[floor(rng() * first.length)] +
+          ' ' +
+          (bornland && rng() < 0.4 ? 'aus ' + s.site.name : last[floor(rng() * last.length)])
     const home = houseSite(floor(beds[i] / 2)),
       slot = beds[i] % 2
     const { x, z, face } = home

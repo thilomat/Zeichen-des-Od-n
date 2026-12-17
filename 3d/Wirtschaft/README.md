@@ -13,7 +13,7 @@
 | Klick ins Bild und Mausbewegung | Blick drehen |
 | Esc | Maus freigeben oder Menü schließen |
 | E | Tür, Truhe, Münzbeutel, Gespräch, Marktstand oder Frachtbrief |
-| I oder Tasche | Geld, Waren, Ortsbuch und Schrittgeräusche |
+| I oder Tasche | Geld, Waren, Ortsbuch, Schrittgeräusche und Grafikstufe |
 | T oder Uhr | Warten oder Zeitfluss ändern |
 | Touchscreen | Links steuern, rechts wischen und E oder den eingeblendeten Hinweis antippen |
 
@@ -27,13 +27,16 @@
 
 ## Teil 1 – Blender 4.x
 
-Das ZIP enthält alle 47 bereits exportierten Module. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
+Das ZIP enthält alle 74 bereits exportierten Module, davon 27 für die bornländische Kate. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P Siedlung.py
+blender -b --factory-startup --python-exit-code 1 -P Bauweisen.py
 ```
 
-Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Charaktere ein Skelett und sechs Animationsgruppen.
+`Bauweisen.py` baut die Module der regionalen Bauweisen, zuerst die bornländische Kate, und läuft auch mit dem Python-Modul `bpy` als `python3 Bauweisen.py`. `npm run bauweisen` erzeugt und packt nur diese, `python3 Bauweisen.py -- KateRoofThatch` ein einzelnes Modul. Welche Region wie baut, steht in `ego/bauweisen.json` und `../BAUWEISEN.md`.
+
+Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Danach packt `npm run modelle` die Dateien mit EXT_meshopt_compression, aus 18,6 MB werden 7,8 MB. `npm run blender` erledigt alles nacheinander. Positionen werden dabei nicht quantisiert, Knoten, Drehpunkte und Anker bleiben unverändert. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Charaktere ein Skelett und sechs Animationsgruppen.
 
 ## Teil 2 – Babylon.js und Wirtschaft
 
@@ -49,16 +52,21 @@ python3 -m http.server 8080 --bind 127.0.0.1
 |---|---|
 | `ego/main.js` und `ego/world.html` | Szene, Zeitsteuerung, Eingabe, Bildmittenstrahl, Kontur und Handel |
 | `ego/kit.js` | Modulimport, zweigeschossiger Grundriss, Türen, Treppen, Kollision, Beleuchtung und Sichtweite |
-| `ego/materials.js` | GPU-Shader für Farbe, Normalen und Rauheit aus derselben Rauschfunktion |
+| `ego/materials.js` | GPU-Shader für Farbe, Normalen und Rauheit aus derselben Rauschfunktion, Stil 5 ist der Rasen |
+| `ego/wind.js` | Material-Plugin, das Gras, Blüten und Ähren im Wind wiegt |
+| `ego/patina.js` | Plugins `Patina` (Feuchte, Schmutz, Moos, Schnee an Häusern) und `Boden` (Wiese, Matsch, Fahrrinnen, Pfützen) |
+| `ego/witterung.js` | Jahreszeit nach aventurischem Kalender, Nässe, Trübung und Laub, `set()` für ein Wettersystem |
+| `ego/rauch.js` | Rauch aus den Schornsteinen, nach Tageszeit und Jahreszeit |
 | `ego/terrain.js` | Umgebungsabschnitte von 40 Metern, Hügel, Feldmasken, Saatreihen, Vegetation und Zäune |
 | `ego/people.js` und `ego/cast.js` | Zuordnung von Haushalten, Zeitplan, Freundschaften und animierten Figuren |
 | `ego/freight.js` | Einfahrt, Räder, Fuhrknecht und Abladen von Warenkisten |
 | `MacroWorker.ts` | Überprüft Angebote, Zeit, Guthaben und Ladung. Verbucht eine Aktion jeweils einmal. |
 | `visit-check.mjs` | Überprüft GLBs, Hauspläne, Anker, Wege, Handel, Beute und Wiederherstellung |
+| `modelle.mjs` | Packt die Module mit meshopt, der Decoder liegt im Bündel |
 
 Die Häuser teilen sich einen Grundriss mit zwei Etagen. Tannhag hat 15 Haushalte und 30 Einwohner, darunter acht Kinder. Lowangen hat 5.750 Haushalte. Der Plan gruppiert Betten zu Häusern. Die Vorderseite verläuft auf beiden Straßenseiten zum Marktweg. In der Ego-Ansicht wird die Nordkoordinate auf die negative Babylon-Z-Achse abgebildet. Der Maßstab bleibt gleich. Jedes Haus hat einen eigenen Eingangsbereich, Arbeitsraum, eine Küche und Schlafplätze. Am jeweiligen Stand steht je nach Beruf ein Webstuhl, ein Verkaufstisch oder eine Werkbank.
 
-Detaillierte Gebäudeteile und Innenräume erscheinen in der Nähe. Entfernte Bewohner erhalten ihre Position aus Tageszeit und Wegpunkten. Bis zu 24 nahe Figuren sind gleichzeitig detailliert animiert, auf kleinen Geräten bis zu zehn. Fuhrknechte reisen mit der Fracht und erhalten kein zweites Bett im Zielort. Die grafische Ankunft zeigt die bereits gebuchte Tageslieferung. Echte Warenmengen und Löhne werden um Mitternacht abgerechnet. Gespräche und Gesten folgen dem Tagesplan. Die vereinfachten Familienzeiten haben Vorrang vor individuellen Nachtberufen. Die prozedurale Optik ist stilisiert. Die Geschwindigkeit hängt vom WebGL-2-Gerät ab.
+Detaillierte Gebäudeteile und Innenräume erscheinen in der Nähe. Entfernte Bewohner erhalten ihre Position aus Tageszeit und Wegpunkten. Bis zu 24 nahe Figuren sind gleichzeitig detailliert animiert, auf kleinen Geräten bis zu zehn. Fuhrknechte reisen mit der Fracht und erhalten kein zweites Bett im Zielort. Die grafische Ankunft zeigt die bereits gebuchte Tageslieferung. Echte Warenmengen und Löhne werden um Mitternacht abgerechnet. Gespräche und Gesten folgen dem Tagesplan. Die vereinfachten Familienzeiten haben Vorrang vor individuellen Nachtberufen. Die prozedurale Optik ist stilisiert. Der Boden nutzt die CC0-Texturen `leafy_grass` und `forest_ground_04` aus `../Texturen`, `npm run build` kopiert sie neben die Seite, `npm run offline` bettet sie ein. Die Geschwindigkeit hängt vom WebGL-2-Gerät ab. Unter **Tasche → Grafik** wählst du Automatisch, Hoch oder Schnell. Automatisch nimmt Schnell auf Handys, Tablets und Rechnern mit höchstens vier Kernen. Schnell verzichtet auf Umgebungsverdeckung und Baumschatten und zeichnet weniger Gras. Pflanzen werden je Art in einem Aufruf gezeichnet, Gras, Blüten und Ähren nur auf der eigenen und den acht Nachbarkacheln. Messwerte stehen in `../OPTIMIERUNG.md`.
 
 Der Besitzer einer Truhe gibt beim Plündern 35 Prozent seines verfügbaren Guthabens ab, beim Beutel zwölf Prozent. Die Beträge werden in ganzen Kreuzern abgerechnet. Kinder besitzen keine plünderbaren Behälter. Jede Quelle ist nur einmal verfügbar. Nach der ersten Entnahme führt der Kern für diesen Ort Einzelguthaben. Weitere Nettozuwächse verteilen sich nach Lohngewicht, Ausgaben nach Guthaben. Jeder Buchungssatz enthält das Datum und den Ort. In der Kampagne teilen sich der Ortsbesuch und der Held denselben Geldbeutel. Die Handelswaren werden im Handelsgepäck geführt. Alvas bisherige Quest in der Webergasse bleibt als eigenständige Szene erhalten.
 

@@ -44,7 +44,23 @@ export async function makeEconomy(root, inline = false) {
     if (inline) embedded[name] = glb.toString('base64')
     else if (resolve(path) !== resolve(target)) copyFileSync(path, target)
   }
-  const preload = inline ? 'window.EGO_MODULES=' + JSON.stringify({ models: embedded }) + ';' : ''
+  // CC0 photo textures of the main game, used by the ground of the visit.
+  const pictures = {}
+  const textures = ['leafy_grass_diff.jpg', 'forest_ground_04_diff.jpg', 'forest_ground_04_nor_gl.jpg']
+  const shelf = [join(here, 'Texturen'), join(here, '../Texturen')].find((d) =>
+    existsSync(join(d, textures[0])),
+  )
+  if (!shelf) throw Error('Texturen fehlen: ' + textures.join(', '))
+  if (!inline) mkdir(join(root, 'Texturen'), { recursive: true })
+  for (const name of textures) {
+    const path = join(shelf, name),
+      target = join(root, 'Texturen', name)
+    if (inline) pictures[name] = 'data:image/jpeg;base64,' + file(path).toString('base64')
+    else if (resolve(path) !== resolve(target)) copyFileSync(path, target)
+  }
+  const preload = inline
+    ? 'window.EGO_MODULES=' + JSON.stringify({ models: embedded }) + ';window.EGO_TEXTURES=' + JSON.stringify(pictures) + ';'
+    : ''
   const game =
     preload + (await moduleText('ego/main.js', { __KIT__: JSON.stringify({ sockets, models }) }))
   for (const [i, tag] of ['CINZEL', 'SERIF', 'SANS'].entries()) {

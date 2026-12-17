@@ -37,8 +37,26 @@ export async function citizens(scene, manager, shadow, surfaces, relief, fast) {
   shade.useAlphaFromDiffuseTexture = true
   shade.backFaceCulling = false
   const visuals = []
+  // Six clothing and hair variants are enough. Every figure used to clone all nine
+  // materials, now each variant exists once and all figures share it.
+  const finishes = new Map()
+  function finish(source, variant) {
+    const key = source.uniqueId + '|' + variant
+    let m = finishes.get(key)
+    if (m) return m
+    m = source.clone(source.name + ' ' + variant)
+    surfaces.apply(m)
+    const name = source.name
+    if (name.includes('Tunic') || name.includes('Mantle')) {
+      const colour = Color3.FromHexString(cloth[(variant + (name.includes('Mantle') ? 2 : 0)) % 6])
+      m.albedoColor = colour.scale(1.34)
+    }
+    if (name.includes('Hair')) m.albedoColor.scaleInPlace([1, 1.9, 1.7, 0.77, 0.41, 2.4][variant])
+    finishes.set(key, m)
+    return m
+  }
   function create(person, i) {
-    const entries = templates[+person.child].instantiateModelsToScene((n) => n, true, {
+    const entries = templates[+person.child].instantiateModelsToScene((n) => n, false, {
       doNotInstantiate: true,
     })
     const root = new TransformNode(person.name, scene)
@@ -47,13 +65,8 @@ export async function citizens(scene, manager, shadow, surfaces, relief, fast) {
     const meshes = root.getChildMeshes().filter((m) => m.getTotalVertices())
     for (const m of meshes) {
       const name = m.material.name
-      surfaces.apply(m.material)
-      if (name.includes('Tunic') || name.includes('Mantle')) {
-        const colour = Color3.FromHexString(cloth[(i + (name.includes('Mantle') ? 2 : 0)) % 6])
-        m.material.albedoColor = colour.scale(1.34)
-      }
-      if (name.includes('Hair'))
-        m.material.albedoColor.scaleInPlace([1, 1.9, 1.7, 0.77, 0.41, 2.4][i % 6])
+      const tinted = /Tunic|Mantle|Hair/.test(name)
+      m.material = finish(m.material, tinted ? i % 6 : 0)
       m.isPickable = false
       m.receiveShadows = true
       m.alwaysSelectAsActiveMesh = false
