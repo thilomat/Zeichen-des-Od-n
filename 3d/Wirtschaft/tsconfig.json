@@ -1,1 +1,1 @@
-{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","target":"ES2022","strict":true,"allowImportingTsExtensions":true,"noEmit":true,"skipLibCheck":true,"lib":["DOM","ES2022","DOM.Iterable"]},"include":["*.ts"]}
+{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","target":"ES2022","strict":true,"allowImportingTsExtensions":true,"noEmit":true,"skipLibCheck":true,"lib":["DOM","ES2022","DOM.Iterable"]},"include":["*.ts","ego/*.ts"]}

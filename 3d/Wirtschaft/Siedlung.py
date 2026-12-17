@@ -998,7 +998,7 @@ generators={
 # Separate GLBs keep the local corner origin regardless of the scene layout.
 bpy.context.preferences.filepaths.save_version=0
 catalogue={}
-for name,build in generators.items():
+for name,build in (generators.items() if __name__ == '__main__' else []):
     # Keep the optional LOD independent of the full-resolution geometry seed.
     before=rng.getstate()
     build()
@@ -1062,8 +1062,8 @@ materials=[
     costume('Mouth',(.279,.069,.049))]
 rng=random.Random(44)
 
-def character(child):
-    code='Child' if child else 'Adult'
+def character(child, actions=None):
+    code='Humanoid_Rig' if actions else ('Child' if child else 'Adult')
     S=.675 if child else 1.0
     F=.885 if child else 1.0
     A=.76 if child else 1.0
@@ -1124,6 +1124,9 @@ def character(child):
         joint(foot,shin,(x,0,.107*S),(x,-.16*S,.052*S))
         joint(upper,'Spine',(s*.202*A,0,chest),(s*.261*A,0,chest-.282*A))
         joint(lower,upper,(s*.261*A,0,chest-.282*A),(s*.279*A,-.025*A,chest-.58*A))
+        if actions:
+            joint('Socket_'+('Right' if s>0 else 'Left')+'Hand',lower,
+                  (s*.279,-.044,chest-.604),(s*.279,-.127,chest-.604))
         ringform(thigh,4,[(z*S,r*A,r*A*1.1,x,y*S,{thigh:q,shin:1-q}) for z,r,y,q in [(.22,.047,0,0),(.433,.063,0,.03),(.48,.073,-.015,.39),(.51,.076,-.016,.75),(.709,.092,0,1),(.883,.097,0,1),(.958,.087,.005,1)]],12,.044)
         ringform(thigh,0,[(z*S,r*A,r*A*1.18,x,0) for z,r in [(.685,.095),(.7,.094),(.85,.112),(.964,.092)]],16,.06)
         ringform(shin,4,[(z*S,r*A,r*A,x,0) for z,r in [(.062,.065),(.132,.065),(.175,.05),(.316,.084),(.321,.086),(.386,.079)]],14,.04)
@@ -1192,6 +1195,10 @@ def character(child):
     skin=obj.modifiers.new('Skin','ARMATURE')
     skin.object=rig;obj.parent=rig
     anim=rig.animation_data_create()
+    if actions:
+        actions.animate(rig,actions.HUMAN,actions.human,'Pelvis')
+        actions.export(obj,rig,'Char_Humanoid_Rig')
+        return
     for label,frames in [('Idle',72),('Walk',24),('Run_Play',16),('Work',48),('Sit',72),('Sleep',96)]:
         track=anim.nla_tracks.new()
         track.name=label
@@ -1268,5 +1275,5 @@ def character(child):
     bpy.ops.export_scene.gltf(filepath=str(out/f'Char_{code}.glb'),export_format='GLB',use_selection=True,
          export_apply=True,export_skins=True,export_animations=True,export_animation_mode='NLA_TRACKS',
          export_force_sampling=True)
-for youth in [False,True]:
+for youth in ([False,True] if __name__ == '__main__' else []):
     character(youth)

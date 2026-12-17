@@ -496,6 +496,14 @@ type Trade = {
 }
 export type Purchase =
   | Trade
+  | {
+      day: number
+      id: string
+      action: 'service'
+      person: string
+      price: number
+      service: 'lesson' | 'care'
+    }
   | { day: number; id: string; action: 'loot'; person: string; price: number; box: 'chest' | 'purse' }
 export function houseSite(index: number) {
   // Quadrants share a market cross. Front doors face the nearest transverse street.
@@ -567,6 +575,23 @@ export class AventuriaMacroSimulator {
     this.stats.externalCash -= price
     this.opened.add(key)
     this.ledger.push({ day: this.day, action: 'loot', person, box, id, price })
+    return true
+  }
+  service(id: string, person: string, service: 'lesson' | 'care', price: number) {
+    const s = this.get(id)
+    if (!Number.isSafeInteger(price) || price < 1 || price > 1000) return false
+    const snapshot = this.activate(id)
+    const index = snapshot.residents.findIndex((r) => r.id === person && !r.child)
+    if (index < 0) return false
+    if (!this.wallets.has(id))
+      this.wallets.set(id, {
+        values: snapshot.residents.map((r) => r.wallet),
+        weights: snapshot.residents.map((r) => (r.job ? jobs[byJob[r.job]].wage : 3)),
+      })
+    this.wallets.get(id)!.values[index] += price
+    s.households += price
+    this.stats.externalCash += price
+    this.ledger.push({ day: this.day, action: 'service', person, id, service, price })
     return true
   }
   sell(id: string, good: Good, units = 1) {
@@ -848,11 +873,13 @@ export class AventuriaMacroSimulator {
     for (const e of data.ledger) {
       sim.tick(e.day - sim.day)
       const booked =
-        e.action === 'loot'
-          ? sim.loot(e.id, e.person, e.box)
-          : e.action === 'sell'
-            ? sim.sell(e.id, e.good, e.units)
-            : sim.buy(e.id, e.good, e.units, e.price)
+        e.action === 'service'
+          ? sim.service(e.id, e.person, e.service, e.price)
+          : e.action === 'loot'
+            ? sim.loot(e.id, e.person, e.box)
+            : e.action === 'sell'
+              ? sim.sell(e.id, e.good, e.units)
+              : sim.buy(e.id, e.good, e.units, e.price)
       if (!booked || sim.ledger.at(-1)?.price !== e.price) throw Error('Ungültiger Buchungssatz')
     }
     return sim.tick(data.day - sim.day)

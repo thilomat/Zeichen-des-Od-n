@@ -1014,8 +1014,19 @@ export function walker(scene, cam, localHouse, relief, limit) {
     aim()
   }
   reset()
+  function roofAt(x, n) {
+    const h = localHouse(x,n)
+    if (!h) return 0
+    const r = relative(h,x,n)
+    const rise = Math.min(r.n, 8-r.n)
+    return h.style === 'kate' ? 3.19 + rise * Math.tan(40*PI/180) : 6.62 + rise * .625
+  }
   function height(x, n, lastY) {
     const home = localHouse(x, n)
+    if (lastY > 2.75) {
+      const roof = roofAt(x, n)
+      if (roof && lastY > roof - 0.42) return roof
+    }
     if (!home) return relief(x, n) - 0.015
     if (home.style === 'kate') return 0
     ;({ x, n } = relative(home, x, n))
@@ -1033,11 +1044,11 @@ export function walker(scene, cam, localHouse, relief, limit) {
     const y = height(pos.x + dx, -pos.z + dn, pos.y)
     velocity = max(-4, velocity + scene.gravity.y * dt)
     const rise = y + 0.004 - pos.y
-    const dy = rise > -0.096 && rise < 0.12 ? rise : max(velocity * dt, rise < 0 ? rise : -1)
+    const dy = velocity > 0 ? velocity * dt : rise > -0.096 && rise < 0.12 ? rise : max(velocity * dt, rise < 0 ? rise : -1)
     body.computeWorldMatrix(true)
     body.moveWithCollisions(new V(dx, dy, -dn))
     const base = height(pos.x, -pos.z, pos.y)
-    if (pos.y < base + 0.048 && pos.y > base - 0.13) {
+    if (velocity <= 0 && pos.y < base + 0.048 && pos.y > base - 0.13) {
       pos.y = base + 0.005
       velocity = 0
     }
@@ -1046,6 +1057,12 @@ export function walker(scene, cam, localHouse, relief, limit) {
   }
   return {
     body,
+    roofAt,
+    jump(duration) {
+      if (abs(pos.y-height(pos.x,-pos.z,pos.y))>.08||velocity>0) return false
+      velocity=-scene.gravity.y*duration/2
+      return true
+    },
     pos,
     keys,
     reset,
@@ -1068,15 +1085,15 @@ export function walker(scene, cam, localHouse, relief, limit) {
       keys.clear()
       stick = [0, 0]
     },
-    step(dt, onStep) {
+    step(dt, onStep, factor = 1, roll = false) {
       const key = (a, b) => Number(keys.has(a) || keys.has(b))
-      const ahead = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') + stick[1]
-      const side = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick[0]
+      const ahead = roll ? 1 : key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') + stick[1]
+      const side = roll ? 0 : key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick[0]
       yaw += (Number(keys.has('KeyR')) - Number(keys.has('KeyQ'))) * 1.6 * dt
-      if (ahead || side || pos.y > height(pos.x, -pos.z, pos.y) + 0.05) {
+      if (ahead || side || velocity>0 || pos.y > height(pos.x, -pos.z, pos.y) + 0.05) {
         const iters = max(1, Math.ceil(dt * 65))
         const speed =
-          ((key('ShiftLeft', 'ShiftRight') ? 3.4 : 2.19) * dt) / max(1, hypot(ahead, side)) / iters
+          ((key('ShiftLeft', 'ShiftRight') ? 3.4 : 2.19) * factor * dt) / max(1, hypot(ahead, side)) / iters
         const before = pos.clone()
         for (let i = 0; i < iters; i++)
           move(

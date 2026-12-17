@@ -12,6 +12,7 @@ import {
   walker,
   atmosphere,
 } from './kit.js'
+import { connect } from './held.js'
 import { Households, relative } from './people.js'
 import { citizens } from './cast.js'
 import { arrivals } from './freight.js'
@@ -199,7 +200,10 @@ async function start() {
     (f) => {
       $('progress').value = 5 + 64 * f
       $('#loading').textContent =
-        (style.plan === 'kate' ? 'Blockhäuser' : 'Fachwerk') + ' und Einrichtung · ' + Math.round(100 * f) + ' %'
+        (style.plan === 'kate' ? 'Blockhäuser' : 'Fachwerk') +
+        ' und Einrichtung · ' +
+        Math.round(100 * f) +
+        ' %'
     },
     climate,
   )
@@ -237,23 +241,41 @@ async function start() {
     const p = actor.person
     $('#action span').textContent = p
       ? p.name + (p.trade && p.clip === 'Work' ? ' · Handeln' : ' ansprechen')
-      : actor.kind === 'DoorLeaf'
-        ? actor.to
-          ? 'Tür schließen'
-          : 'Tür öffnen'
-        : actor.kind === 'Fracht'
-          ? actor.title
-          : actor.lid
-            ? 'Truhe öffnen'
-            : 'Münzbeutel nehmen'
+      : actor.kind === 'Pferd'
+        ? 'Falk · Aufsteigen'
+        : actor.kind === 'Wegelagerer'
+          ? 'Wegelagerer · Überreden'
+          : actor.kind === 'Fechtplatz'
+            ? 'Waffenmeister · Üben'
+            : actor.kind === 'DoorLeaf'
+              ? actor.to
+                ? 'Tür schließen'
+                : 'Tür öffnen'
+              : actor.kind === 'Fracht'
+                ? actor.title
+                : actor.lid
+                  ? 'Truhe öffnen'
+                  : 'Münzbeutel nehmen'
   }
   function scan() {
-    const hit = scene.pickWithRay(
-      camera.getForwardRay(3.35),
-      (m) => m.isEnabled() && !!m.metadata?.ray,
-      false,
-    )
-    aim(hit?.pickedMesh?.metadata?.target)
+    const ray = camera.getForwardRay(3.35)
+    if (document.body.classList.contains('follow')) {
+      ray.origin.copyFrom(move.pos)
+      ray.origin.y += actions.duck ? 1.08 : 1.603
+      ray.direction.set(
+        sin(move.yaw) * Math.cos(move.pitch),
+        sin(move.pitch),
+        -Math.cos(move.yaw) * Math.cos(move.pitch),
+      )
+    }
+    const hit = scene.pickWithRay(ray, (m) => m.isEnabled() && !!m.metadata?.ray, false)
+    let candidate = hit?.pickedMesh?.metadata?.target
+    if (actions.bout > 0 && candidate?.kind === 'Fechtplatz') candidate = null
+    aim(actions.mounted ? null : candidate)
+    if (actions.mounted && dialog.hidden && matchMedia('(pointer:coarse)').matches) {
+      $('#action').hidden = false
+      $('#action span').textContent = 'Falk · Absteigen'
+    }
   }
   const hud = {
     clock: $('#clock span'),
@@ -309,11 +331,14 @@ async function start() {
     return done
   }
   const close = () => {
+    if (actions.testing) return
+    dialog.classList.remove('paper')
     dialog.hidden = true
     move.stop()
     canvas.focus()
   }
   function show(html) {
+    dialog.classList.remove('paper')
     document.exitPointerLock?.()
     $('#content').onclick = null
     move.stop()
@@ -356,6 +381,12 @@ async function start() {
         (level === 'auto' ? ' (' + (fast ? 'schnell' : 'hoch') + ')' : '') +
         '</button></div>',
     )
+    if (actions.mounted) {
+      const bag = document.createElement('button')
+      bag.textContent = 'Satteltaschen'
+      bag.onclick = role.bags
+      $('#content').prepend(bag)
+    }
     $('#mute').onclick = () => {
       sound.toggle()
       inventory()
@@ -463,15 +494,23 @@ async function start() {
         p.name +
         '</h2><p>Je Einheit in Kreuzern · Bestand in ' +
         site.name +
-        '</p>' +
+        '</p><div id="shopTools" class="belt"></div>' +
         offer
           .map((g) => {
-            const price = Math.max(1, Math.round(state.prices[g])),
+            const { price, info } = role.quote(p, g),
               bid = Math.max(1, floor(state.prices[g] * 0.68)),
               q = floor(state.stock[g]),
-              owned = hero.cargo[g] || 0
+              owned = (hero.cargo[g] || 0) - role.reserved(g)
             return row(
-              GOODS[g][0] + '<small>' + fmt(q) + ' ' + GOODS[g][1] + ' · dabei ' + owned + '</small>',
+              GOODS[g][0] +
+                '<small>' +
+                fmt(q) +
+                ' ' +
+                GOODS[g][1] +
+                ' · dabei ' +
+                owned +
+                info +
+                '</small>',
               '<button data-buy="' +
                 g +
                 '" ' +
@@ -491,15 +530,22 @@ async function start() {
     )
     $('#content').onclick = async (e) => {
       const { buy, sell } = e.target.dataset
-      if (!(buy || sell) || busy) return
+      if (!(buy || sell) || busy || actions.testing) return
       busy = true
       try {
-        await transact(buy ? 'buy' : 'sell', { person: p.id, good: buy || sell })
+        await transact(buy ? 'buy' : 'sell', {
+          person: p.id,
+          good: buy || sell,
+          edition: role.rules.edition,
+          wet: actions.wet,
+          discount: role.quote(p, buy || sell).discount,
+        })
         if (!dialog.hidden && $('#content').querySelector('[data-buy]')) trade(p)
       } finally {
         busy = false
       }
     }
+    role.shop(p)
   }
   let sayTimer
   function talk(p) {
@@ -531,11 +577,37 @@ async function start() {
     sayTimer = setTimeout(() => ($('#say').hidden = true), 4500)
   }
   async function use() {
-    if (!dialog.hidden || busy || closing) return
+    if (
+      !dialog.hidden ||
+      busy ||
+      closing ||
+      actions.busy ||
+      actions.testing ||
+      actions.down ||
+      actions.climbing
+    )
+      return
+    if (actions.mounted) {
+      actions.toggleRide()
+      return
+    }
     scan()
     const a = target
     if (!a) {
       toast('Blicke auf eine Person, eine Tür oder eine Truhe.')
+      return
+    }
+    if (a.kind === 'Pferd') {
+      actions.toggleRide()
+      return
+    }
+    if (a.kind === 'Wegelagerer') {
+      await actions.persuade()
+      return
+    }
+    if (a.kind === 'Fechtplatz') {
+      toast('Übung · H wechselt die Waffe · links angreifen · rechts parieren · G ringen · F zaubern')
+      actions.third = true
       return
     }
     if (a.person?.delivery) {
@@ -544,6 +616,7 @@ async function start() {
     }
     if (a.person) {
       if (a.person.trade && a.person.clip === 'Work') trade(a.person)
+      else if (a.person.job && !a.person.child && a.person.clip !== 'Sleep') role.lessons(a.person)
       else talk(a.person)
       return
     }
@@ -559,6 +632,7 @@ async function start() {
     }
     busy = true
     try {
+      if (a.lid && !(await actions.test('Schlösserknacken')).success) return
       const reply = await transact('loot', { person: a.owner.id, box: a.boxType })
       if (!reply.receipt) return
       aim(null)
@@ -570,8 +644,24 @@ async function start() {
       busy = false
     }
   }
+  const role = await connect(
+    {
+      scene,
+      camera,
+      move,
+      shadow: light.shadow,
+      finish: surfaces.apply,
+      weather: climate.state,
+      relief: land.relief,
+      guards: () => people.near,
+      message: toast,
+    },
+    { read: () => ({ hero, state, day }), show, close, transact, offset, trade, inventory, talk },
+  )
+  const { actions } = role
   $('#atlas').onclick = async () => {
-    if (closing) return
+    if (closing || actions.testing || actions.busy) return
+    role.save()
     closing = true
     move.stop()
     try {
@@ -582,17 +672,31 @@ async function start() {
       toast(e.message)
     }
   }
+  $('#touchActions').onclick = (e) => {
+    const op = e.target.dataset.key
+    if (!op || !dialog.hidden || actions.testing) return
+    if (op === 'attack' || op === 'block' || op === 'strong')
+      actions.attack(op === 'strong', op === 'block')
+    else if (op === 'sneak') actions.touchSneak = !actions.touchSneak
+    else actions.key(op).catch((e) => toast(e.message))
+  }
   $('#action').onclick = $('#tap').onclick = use
   $('#bag').onclick = inventory
   $('#clock').onclick = hours
   addEventListener('keydown', (e) => {
-    if (e.repeat || !veil.hidden) return
+    if (e.code === 'Space' || e.code.startsWith('Control')) e.preventDefault()
+    if (e.repeat || !veil.hidden || actions.testing) return
     if (e.code === 'Escape') {
       if (!dialog.hidden) close()
+      else role.options()
       return
     }
     if (!dialog.hidden) return
-    if (e.code === 'KeyE') use()
+    if (e.code === 'KeyC') role.sheet()
+    else if (e.code === 'KeyP' && !actions.busy) role.pick(target).catch((e) => toast(e.message))
+    else if (['KeyH', 'KeyJ', 'KeyG', 'KeyK', 'KeyV', 'KeyF', 'Space'].includes(e.code))
+      actions.key(e.code).catch((e) => toast(e.message))
+    else if (e.code === 'KeyE') use()
     else if (e.code === 'KeyT') hours()
     else if (e.code === 'KeyI') inventory()
     else key.add(e.code)
@@ -601,7 +705,13 @@ async function start() {
   addEventListener('blur', move.stop)
   addEventListener('pointerdown', sound.enable, true)
   let startX, startY, drag
+  canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
+    if (actions.testing || !dialog.hidden) return
+    if (e.pointerType === 'mouse' && (document.pointerLockElement === canvas || e.button === 2)) {
+      actions.attack(e.shiftKey, e.button === 2)
+      return
+    }
     canvas.focus()
     drag = e.pointerId
     startX = e.clientX
@@ -647,11 +757,13 @@ async function start() {
   let lastScan = -1
   function tick(dt) {
     seconds += dt
-    if (dialog.hidden && !busy && !closing && !waiting) {
+    const canMove = dialog.hidden && !busy && !closing && !waiting && !actions.testing
+    if (canMove) {
       elapsed += dt * speed
       if (elapsed >= 5 || hero.minute + elapsed >= 1440) transact('clock').catch(() => {})
-      move.step(dt, sound.step)
     }
+    if (seconds > 14) $('#startRules').hidden = true
+    actions.update(dialog.hidden && !actions.testing ? dt : 0, sound.step, canMove)
     const t = now(),
       x = move.pos.x,
       n = -move.pos.z
@@ -706,14 +818,19 @@ async function start() {
               : 'Haus von ' + house.people[0].name
     } else if (parcel || rural) {
       area = 'Umland'
-      room = parcel ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha' : 'Feldweg'
+      room = parcel
+        ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha'
+        : 'Feldweg'
     } else {
       area = site.name
       room = hypot(x, n) < 12 ? 'Marktplatz' : abs(x) < 2 ? 'Handelsweg' : 'Gassen'
     }
     text(hud.area, area)
     text(hud.room, room)
-    text(hud.rose, ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8])
+    text(
+      hud.rose,
+      ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8],
+    )
   }
   $('progress').value = 87
   $('#loading').textContent = 'Licht, Vegetation und Gassen'
@@ -728,6 +845,8 @@ async function start() {
     new URLSearchParams(parent.location.search).has('pruefung')
   )
     window.pruefung = {
+      role,
+      actions,
       engine,
       scene,
       light,
