@@ -80,7 +80,7 @@ async function refresh(days = 0, center = false, reset = false) {
   for (const el of document.querySelectorAll('[data-days]')) el.disabled = true
   try {
     if (reset) {
-      await ask('start', { day: 6 })
+      await ask('start', { day: 6,offset:1 })
       geo = null
     }
     const id = active
@@ -481,7 +481,7 @@ setInterval(() => {
 }, 950)
 if (!game)
   worker
-    .request('start', { day: 6 })
+    .request('start', { day: 6,offset:1 })
     .then(async () => {
       const requested = new URLSearchParams(location.search).get('ort')
       await refresh()

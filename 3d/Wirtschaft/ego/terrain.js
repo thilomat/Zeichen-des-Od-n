@@ -61,7 +61,7 @@ function firmament(scene) {
       vertexSource: `precision highp float; attribute vec3 position;uniform mat4 worldViewProjection;
  varying vec3 eye;void main(){eye=position;gl_Position=worldViewProjection*vec4(position,1.);}`,
       fragmentSource: `precision highp float;varying vec3 eye;uniform float night;uniform float hour;
-uniform float overcast;
+uniform float overcast;uniform float strikeLight;uniform float storm;
  float hash(vec2 p){return fract(sin(dot(p,vec2(65.48,119.7)))*43758.5453);}
  float clouds(vec2 p){vec2 a=floor(p);vec2 b=fract(p);b=b*b*(3.-2.*b);
  return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
@@ -79,13 +79,14 @@ uniform float overcast;
  sky+=vec3(1.,.72,.38)*pow(hot,24.)*.84+vec3(1.,.93,.84)*pow(hot,2300.)*4.;
  float star=step(.998,hash(floor((d.xy+d.z)*580.)))*smoothstep(0.,.36,h);
  vec3 moonlight=vec3(.043,.061,.106)*(.77+c)+vec3(star*.6);
- gl_FragColor=vec4(mix(sky,moonlight,night),1.);}`,
+ gl_FragColor=vec4(mix(sky,moonlight,night)*(1.-storm*.64)+vec3(.62,.78,1.)*strikeLight,1.);}`,
     },
-    { attributes: ['position'], uniforms: ['worldViewProjection', 'night', 'hour', 'overcast'] },
+    { attributes: ['position'], uniforms: ['worldViewProjection', 'night', 'hour', 'overcast','storm','strikeLight'] },
   )
   shader.backFaceCulling = false
   sky.material = shader
-  return (n, t, overcast = 0) => {
+  return (n, t, overcast = 0,storm=0,flash=0) => {
+    shader.setFloat('storm',storm);shader.setFloat('strikeLight',flash)
     shader.setFloat('night', n)
     shader.setFloat('overcast', overcast)
     shader.setFloat('hour', ((t - 360) * Math.PI) / 720)
@@ -375,8 +376,9 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
   carrier('Äste', twigs, plain, true)
   carrier('Kiesel', stone, gravel, true)
   carrier('Stroh', hay, plain, true)
-  carrier('Baumsaum', pine, plain, false, !fast)
-  carrier('Birken', birch, plain, false, !fast)
+  const tree=plain.clone('Wind im Geäst'),crown=new Wind(tree,.008)
+  carrier('Baumsaum', pine, tree, false, !fast)
+  carrier('Birken', birch, tree, false, !fast)
   carrier('Gebüsch', bush, plain, false)
   kitCarrier('Grain', null, true)
   kitCarrier('Hedge', null, false)
@@ -413,12 +415,14 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     return homes.get(c + ';' + r)
   }
   const inTown = (x, n) => abs(x) < core && abs(n) < core * 1.35
+  const bed=x=>-core+6+2.7*sin(x*.085)
   function relief(x, n) {
     const h = lot(x, n)
     const shoulder = h ? clip(max(abs(x - h.x) - 5.25, abs(n - h.z) - 6.75) / 2.1) : 1
     const wild = clip(max(abs(x) - core, abs(n) - core * 1.35) / 31)
     return (
-      -0.048 +
+      -.048 - .97*smooth(clip(1-abs(x-bed(n))/3.15))*shoulder +
+
       (0.64 * perlin(x * 0.21, n * 0.21) * 0.27 + 0.11 * perlin(0.52 * x, 0.52 * n)) * shoulder +
       wild * (perlin(x * 0.022, n * 0.022) * 6.8 + perlin(x * 0.005, n * 0.005) * 13)
     )
@@ -636,7 +640,34 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     pack('Hedge', rails, false)
     return { a, b, meshes: tiles, sets }
   }
+  let epoch=0
+  const fixtures=new Map(),dirtyCarriers=new Set()
+  function register(key,c,all){
+    const type={Baumsaum:'Prop_Fir',Birken:'Prop_Fir',Hedge:'Hedge',Grain:'Grain'}[key]
+    if(!type)return
+    for(let i=0;i<all.length;i+=16){
+      const x=all[i+12],h=all[i+13],n=-all[i+14]
+      const id=key+'/'+(type==='Grain'?floor(x/4)+':'+floor(n/4):x.toFixed(2)+':'+n.toFixed(2))
+      let obj=fixtures.get(id)
+      if(!obj){
+        const scale=type==='Prop_Fir'?all[i+5]/6.32:1
+        const plot=type==='Prop_Fir'?null:plotAt(x,n)||plotAt(x+Math.sign(x)*.25,n)
+        const yaw=Math.atan2(-all[i+2],all[i])
+        obj={key:id,x,n,h,scale,yaw,plot,kind:type,thin:true,rows:[],height:type==='Prop_Fir'?all[i+5]:1,
+          radius:type==='Prop_Fir'?.4:type==='Grain'?1.33:.76,hidden:false,
+          hide(hidden){
+           if(this.hidden===hidden)return
+           this.hidden=hidden
+           for(const [j,y] of this.rows)all[j]=hidden?-150:y
+           dirtyCarriers.add(c)
+          }}
+        fixtures.set(id,obj)
+      }
+      obj.rows.push([i+13,h])
+    }
+  }
   function gather(i, j) {
+    epoch++;fixtures.clear()
     for (const [key, c] of carriers) {
       const parts = []
       let total = 0
@@ -657,8 +688,9 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
         all.set(part, o)
         o += part.length
       }
+      register(key,c,all)
       for (const m of c.meshes) {
-        m.thinInstanceSetBuffer('matrix', all, 16, true)
+        m.thinInstanceSetBuffer('matrix', all, 16, !['Baumsaum','Birken','Grain','Hedge'].includes(key))
         m.setEnabled(true)
       }
     }
@@ -701,14 +733,24 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     sun.invalidate?.()
   }
   return {
-    stream,
+    stream,fixtures,bed,get epoch(){return epoch},
+    refreshFixtures(){
+      for(const c of dirtyCarriers)for(const m of c.meshes)m.thinInstanceBufferUpdated('matrix')
+      dirtyCarriers.clear()
+    },
     relief,
+    walkHeight(x,n){
+      const y=relief(x,n),snow=climate.state.schnee
+      return Math.max(y+snow*.073,climate.state.frozen?climate.state.level:-100)
+    },
     limit,
     plotAt,
     update(night, t, seconds = 0) {
       const w = climate.state
-      update(night, t, w['trübung'])
-      wind.time = gust.time = seconds
+      update(night,t,w['trübung'],w.storm,w.flash)
+      const force=w.wind??.25
+      wind.time=gust.time=crown.time=seconds
+      wind.strength=1+2*force;gust.strength=.6+1.12*force;crown.strength=.005+.029*force
       meadow.diffuseColor.set(w.wiese[0], w.wiese[1], w.wiese[2])
     },
     carriers,

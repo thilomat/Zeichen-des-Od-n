@@ -1,4 +1,5 @@
 import { artisanBatch, askPrice } from './DSARulesEngine.ts'
+import type { Incident } from './Hazards.ts'
 import { AventuriaMacroSimulator } from './AventuriaMacroSimulator.ts'
 import type { Purchase } from './AventuriaMacroSimulator.ts'
 import { goods, GOODS, jobs, workingAt } from './AventuriaWorldData.ts'
@@ -16,6 +17,7 @@ type Request = {
   good?: Good
   price?: number
   map?: boolean
+  offset?: number
   token: number
 }
 let sim: AventuriaMacroSimulator
@@ -35,7 +37,8 @@ function quote() {
 
 type Hero = { money: number; cargo: Partial<Record<Good, number>>; minute: number }
 type Visit = {
-  cmd: 'enter' | 'clock' | 'buy' | 'sell' | 'loot' | 'lesson' | 'care'
+  cmd: 'enter' | 'clock' | 'buy' | 'sell' | 'loot' | 'lesson' | 'care' | 'disaster'
+  events?: Incident[]
   edition?: '4.1' | '5'
   wet?: number
   discount?: number
@@ -61,10 +64,28 @@ function visit(id: string, v: Visit) {
   if (changed || !local) local = current()
   let note = '',
     receipt: Purchase | undefined
+  if (cmd === 'disaster') {
+    const events = v.events ?? []
+    const requested = events.reduce((sum, e) => sum + (e.op === 'fine' ? e.amount : 0), 0)
+    if (requested > traveler.money) throw Error('Zu wenig Geld.')
+    if (sim.incident(id, events)) {
+      receipt = sim.ledger.at(-1)!
+      traveler.money -= receipt.price
+      // Only damage changed. Avoid cloning every city resident on every fire pulse.
+      if (!changed && events.every((e) => e.op === 'change')) {
+        local.hazards = sim.get(id).hazardReport
+        return { day: sim.day, hero: traveler, receipt, note, hazards: local.hazards }
+      }
+      local = current()
+    }
+    return { day: sim.day, hero: traveler, receipt, note, state: local }
+  }
   if (cmd !== 'enter' && cmd !== 'clock') {
     const actor = local.residents.find((p) => p.id === v.person)
     const good = v.good
     if (!actor || !actor.job) throw Error('Unbekannter Haushalt')
+    if (local.hazards.blocked.includes(actor.id) && cmd !== 'loot')
+      throw Error('Der Arbeitsplatz ist beschädigt.')
     if (cmd === 'lesson' || cmd === 'care') {
       if (
         cmd === 'care' &&
@@ -131,6 +152,7 @@ function respond(q: Request) {
     sim = AventuriaMacroSimulator.restore({
       seed: q.seed ?? 1034,
       version: 1,
+      offset: q.offset ?? 0,
       raidScale: 1,
       day: q.day ?? 0,
       ledger: q.ledger ?? [],

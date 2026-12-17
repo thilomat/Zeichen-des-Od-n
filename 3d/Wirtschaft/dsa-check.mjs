@@ -1,9 +1,11 @@
+import {havok} from './Havok.ts'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { DSARulesEngine, artisanBatch, askPrice, pain } from './DSARulesEngine.ts'
 import { AventuriaMacroSimulator as World } from './AventuriaMacroSimulator.ts'
 import { tray, faces, values, dieShape } from './W20.ts'
 
+await havok(new Uint8Array(readFileSync(new URL(import.meta.resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm')))))
 const rules = new DSARulesEngine()
 const h = rules.hero
 assert.equal(rules.classic, true)
@@ -66,12 +68,12 @@ for (const [i, n] of shape.faceNormals.entries()) {
   assert.equal(faces[i].length, 3)
 }
 for (let n = 0; n < 6; n++) {
-  const box = tray()
+  const box = await tray()
   while (!box.step()) {}
   const result = box.result()
   for (const [i, b] of box.bodies.entries()) {
     const normal = shape.faceNormals[values.indexOf(result[i])]
-    assert(b.quaternion.vmult(normal).y > 0.996)
+    assert(normal.rotateByQuaternionToRef(b.quaternion,b.up).y > 0.996)
   }
 }
 function glb(name) {

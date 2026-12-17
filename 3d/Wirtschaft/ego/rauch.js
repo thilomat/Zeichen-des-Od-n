@@ -84,7 +84,7 @@ export function chimneySmoke(scene, manager, library, climate, fast) {
       const share = Math.min(1, climate.state.rauch * (meal ? 1.25 : 0.45))
       const reach = fast ? 90 : 150
       burning = flues.filter(
-        (f) => f.luck < share && Math.hypot(f.at.x - x, -f.at.z - n) < reach,
+        (f) => !f.home.noSmoke && climate.state.level <= 0 && f.luck < share && Math.hypot(f.at.x - x, -f.at.z - n) < reach,
       )
       smoke.emitRate = burning.length * (fast ? 2.2 : 3.6)
       if (!started) {

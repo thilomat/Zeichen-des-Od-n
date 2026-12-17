@@ -1,3 +1,4 @@
+import { segment } from './structure.js'
 import { Engine } from '@babylonjs/core/Engines/engine.js'
 import { Scene } from '@babylonjs/core/scene.js'
 import { SceneLoader } from '@babylonjs/core/Loading/sceneLoader.js'
@@ -356,6 +357,7 @@ function kate(home) {
 export function blueprint(home) {
   const base = home.style === 'kate' ? kate(home) : fachwerk(home)
   if (home.style === 'kate') addPeople(base, home)
+  segment(base,home)
   const rotation = home.face === 1 ? 0 : PI
   for (const p of [...base.parts, ...base.lamps, ...base.boxes]) {
     Object.assign(p, point(home, p.x, p.n, p.h))
@@ -461,6 +463,7 @@ export async function library(scene, plan, surfaces, progress, climate) {
   const kinds = [...new Set(plan.parts.map((p) => p.kind))],
     library = new Map(),
     finishes = new Map()
+  library.fractures=new Map()
   function material(m) {
     if (finishes.has(m.name)) return finishes.get(m.name)
     finishes.set(m.name, m)
@@ -515,7 +518,20 @@ export async function library(scene, plan, surfaces, progress, climate) {
             '.glb',
           )
         : await SceneLoader.ImportMeshAsync('', './assets/modules/', file, scene, undefined, '.glb')
-      const used = meshes.filter((m) => m.getTotalVertices() > 0)
+      const used=[],fractures=new Map()
+      for(const m of meshes){
+        if(!m.getTotalVertices()) continue
+        let node=m
+        while(node&&!node.name.includes('_Fractured_'))node=node.parent
+        if(!node){used.push(m);continue}
+        const label=node.name.match(/_Fractured_(\d+)/)[1]
+        const shard=fractures.get(label)??{offset:V.FromArray(__KIT__.anchors[kind][Number(label)]),sources:[]}
+        fractures.set(label,shard)
+        m.parent=null;m.position.setAll(0);m.scaling.setAll(1);m.isVisible=m.isPickable=false
+        m.material=material(m.material)
+        shard.sources.push(m)
+      }
+      library.fractures.set(kind,[...fractures.values()])
       if (!used.length) throw Error('Leeres Modul ' + file)
       const spare = new Set()
       for (const m of used) {
@@ -595,12 +611,14 @@ export function atmosphere(scene, cam, fast, climate) {
   scene.fogColor = new C(0.22, 0.241, 0.287)
   scene.fogDensity = 0.019
   const sky = new HemisphericLight('Himmel', V.Up(), scene)
+  sky.renderPriority = 5
   sky.intensity = 0.57
   sky.diffuse = new C(0.72, 0.79, 1)
   sky.groundColor = new C(0.42, 0.265, 0.165)
   const sun = new DirectionalLight('Fensterlicht', new V(-1, -0.53, 0.39).normalize(), scene)
   sun.position = pt(5, 4, 3.2).subtract(sun.direction.scale(18))
   sun.diffuse = new C(0.51, 0.758, 1)
+  sun.renderPriority = 5
   sun.intensity = 2.2
   sun.shadowFrustumSize = 42
   sun.shadowMinZ = 2
@@ -669,7 +687,7 @@ export function atmosphere(scene, cam, fast, climate) {
         map.resetRefreshCounter()
         lastFrame = time
       }
-      const scores = lamps.map((l) => ({
+      const scores = lamps.filter(l=>!l.broken).map((l) => ({
         l,
         d:
           hypot(l.x - player.x, l.n + player.z, 1.9 * (l.h - player.y - 0.98)) /
@@ -727,6 +745,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
     'Firstvogel',
     'Holzstapel',
   ])
+  const pieces=[]
   const actors = new Map(),
     walls = [],
     lampMaterials = new Set()
@@ -742,7 +761,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
     walls.push(b)
     return b
   }
-  if (side === 'inside') for (const footprint of plan.boxes) collider(footprint)
+  if (side === 'inside') for (const footprint of plan.boxes) collider(footprint).ownerIndex=footprint.index
   for (const [i, p] of plan.parts.entries()) {
     const outside = home.face * (p.n - home.z)
     const category =
@@ -758,6 +777,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
     root.rotation.y = p.yaw
     if (p.open) root.rotation.y += PI / 2
     const obj = { ...p, root, meshes: [], t: 0, to: 0 }
+    obj.index=i;obj.key=home.id+':'+i;obj.home=home;pieces.push(obj)
     if (p.id) actors.set(p.id, obj)
     for (const src of library.get(p.kind)) {
       const isRamp = src.name.includes('_Collision_')
@@ -768,6 +788,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
       m.isVisible = !isRamp
       m.isPickable = false
       m.parent = root
+      if(!isRamp)m.breakable=obj
       if (p.id) m.receiveShadows = true
       if (isRamp) {
         m.checkCollisions = true
@@ -828,7 +849,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
   }
 
   return {
-    actors,
+    actors,home,pieces,
     walls,
     flames,
     lampMaterials,
@@ -840,6 +861,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
   }
 }
 export function stream(scene, library, shine, manager, opened) {
+  let epoch=0
   const blocks = new Map(),
     doors = new Map()
   let nearby = [],
@@ -863,7 +885,7 @@ export function stream(scene, library, shine, manager, opened) {
     lamps = []
     actors = []
     for (const [i, { h, d }] of view.entries()) {
-      const shell = d < 3.6 || (d < (fast ? 10.5 : 16) && i < (fast ? 1 : 4))
+      const shell = (h.damaged&&d<26)||d < 3.6 || (d < (fast ? 10.5 : 16) && i < (fast ? 1 : 4))
       const close = d < 3.48
       const shop = d < (fast ? 14 : 21)
       for (const key of [
@@ -904,7 +926,7 @@ export function stream(scene, library, shine, manager, opened) {
               }
             }
           }
-          blocks.set(id, block)
+          epoch++;blocks.set(id, block)
         }
         if (block.actors) actors.push(...block.actors.values())
         if (key === 'shell') lamps.push(...h.plan.lamps.filter((l) => close || l.torch))
@@ -913,7 +935,7 @@ export function stream(scene, library, shine, manager, opened) {
     for (const [k, b] of blocks)
       if (!keep.has(k)) {
         b.dispose()
-        blocks.delete(k)
+        epoch++;blocks.delete(k)
       }
     shine.invalidate()
   }
@@ -971,6 +993,7 @@ export function stream(scene, library, shine, manager, opened) {
   }
   return {
     local,
+    get epoch(){return epoch},
     update,
     animate,
     doors,
@@ -1016,7 +1039,7 @@ export function walker(scene, cam, localHouse, relief, limit) {
   reset()
   function roofAt(x, n) {
     const h = localHouse(x,n)
-    if (!h) return 0
+    if (!h||h.roofHole?.(x,n)) return 0
     const r = relative(h,x,n)
     const rise = Math.min(r.n, 8-r.n)
     return h.style === 'kate' ? 3.19 + rise * Math.tan(40*PI/180) : 6.62 + rise * .625
@@ -1028,9 +1051,10 @@ export function walker(scene, cam, localHouse, relief, limit) {
       if (roof && lastY > roof - 0.42) return roof
     }
     if (!home) return relief(x, n) - 0.015
-    if (home.style === 'kate') return 0
+    if (home.style === 'kate'||home.floorHole?.(x,n)) return 0
     ;({ x, n } = relative(home, x, n))
     if (x > 8.095 && x < 9.905 && n > 1.92 && n < 6.12) {
+      if(home.noStair)return 0
       if (n < 2.1 && lastY > 2.6) return H
       if (n > 5.9 && lastY < 0.7) return 0
       const t = clip((n - 2) / 4, 0, 1)

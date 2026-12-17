@@ -25,6 +25,34 @@
 4. Über **Abendessen** gelangst du zur Tischrunde. Um 21:44 Uhr kannst du die Familie auf dem Weg nach oben begleiten. Ab 22 Uhr schlafen die Bewohner. Bei einem Sprung zu einer früheren Uhrzeit wird bis zum nächsten Tag gewartet.
 5. Die Felder liegen östlich und westlich des Orts. Folge der Marktstraße bis zum Weidezaun und biege nach Süden ab. Das Ortsbuch zeigt den Kassenstand und die Zahl der Lieferungen.
 
+## Unwetter und Zerstörung
+
+**M** öffnet die Ortslage. Auf dem Touchscreen hat die Schaltfläche links oben denselben Zweck. Sie zeigt je nach Lage „Wetter“, „Regen“, „Gewitter“, „Frost“ oder „Hochwasser“. Ein ausgewähltes Wetter gilt für diesen Ort, bis du wieder **Kalender** wählst. Die Szenarien wirken sich auf den Spielstand aus. Schalte im Winter auf Tauwetter, um den Pegel ansteigen zu sehen.
+
+| Eingabe | Aktion |
+|---|---|
+| Linksklick nach Mausklick ins Bild | Axtschlag auf anvisierte Bauteile in bis zu 3 m Entfernung. Im Duell hat der Gegner Vorrang. |
+| X | Gezielt die Axt benutzen |
+| B | Brennbares Ziel in bis zu 4,6 m Entfernung anzünden |
+| N | Am Brunnen links vom Markt einen Eimer füllen, im Umkreis eines Feuers löschen. Bei zerstörtem Brunnen hilft der Bach westlich des Marktes. |
+| M | Wetter, Brände, Schäden, Vorräte und Bußgeld anzeigen. Die drei Aktionen sind hier auch antippbar. |
+
+**Proberunde in Tannhag.** Mit X den Webstuhl zweimal treffen. Die Weberin setzt aus. Die Wache verfolgt den Spieler und zieht für den ersten Treffer 12 und für die Zerstörung weitere 52 Kreuzer ein. Jorun läuft zum Webstuhl. Nach fünf Sekunden Arbeit erhält die Schreinerei 18 Kreuzer aus der Ortskasse und verbraucht 1,5 Einheiten Holz. Reicht der Vorrat nicht, wird der Auftrag erneut versucht. Für Stein wird zuerst ein Maurer gesucht. Ohne Spezialisten helfen Holzfäller, Schmiede oder Tagelöhner.
+
+**Simulation.** Der Wirtschaftskern folgt dem Kalender mit zwölf Monaten und den fünf Namenlosen Tagen. Die Travia-Ernte füllt den Getreidevorrat. Im Winter ruhen die Pflanzenberufe und knappe Lebensmittel verteuern sich. Hochwasser kostet pro Flut bis zu drei Tagesrationen oder 22 Prozent der Weizen-, Gersten- und Heuvorräte. Neue Straßenlieferungen erhalten zwei Tage Umweg. Die sichtbaren Karren und Schlitten zeigen bereits gebuchte Lieferungen. Eine zerstörte Fuhre storniert diese Buchung nicht.
+
+**Reichweite.** Die begehbaren Orte der Kampagne und des eigenständigen Atlas teilen dieselben Module. Die Kampagne schreibt Ereignisse ins Wirtschaftsbuch. Im eigenständigen Atlas gilt die laufende Sitzung. Im Ortsbesuch bewegen sich Helfer und Trümmer in Echtzeit. Entfernte Brände ruhen beim Entladen der zugehörigen Objekte. Lokale Wege der Einsatzkräfte sind vereinfacht, bei Hochwasser folgen die Bewohner der Treppe oder suchen die erhöhte Schlafplattform der Kate auf. Die Flut verwendet einen Wasserstand mit Geländeverschnitt. Die Statik ordnet Lasten einzelnen Wandfeldern zu, beim Ausfall zweier tragender Felder bricht das Obergeschoss ein. Terrain, Figuren, Fernkulissen und reine Ziervegetation bleiben intakt.
+
+**Physik und Export.** [Fraktur.py](Fraktur.py) schneidet die Geometrie in Blender vor dem Export. Jedes der 74 zerstörbaren Module enthält sechs oder acht verborgene Bruchstücke mit eigenen Ankern, Schnittflächen und Kanten. Die neuen Module liegen bei den übrigen GLBs in `assets/modules`. Babylon erzeugt höchstens 48 gleichzeitige Havok-Körper mit vereinfachten Kollisionsboxen. Geländedreiecke und nahe Hindernisse bilden die Kontaktflächen. Nach 3,4 bis 4,4 Sekunden werden die Körper freigegeben. Die W20 verwenden ein separates Havok-Spielfeld mit konvexen Hüllen. Der Build bettet die gemeinsame WebAssembly-Laufzeit in Siedlung.html ein.
+
+| Quelltext | Aufgabe |
+|---|---|
+| [Hazards.ts](Hazards.ts), [AventuriaMacroSimulator.ts](AventuriaMacroSimulator.ts), [MacroWorker.ts](MacroWorker.ts) | Materialwerte, Prognose, Arbeitsausfälle, Reparaturen und gespeicherte Buchungen |
+| [DestructionEngine.js](ego/DestructionEngine.js), [structure.js](ego/structure.js) | Treffer, Havok-Impulse, tragende Wände und Kollisionslücken |
+| [ClimateAndHazardEngine.js](ego/ClimateAndHazardEngine.js), [HazardEffects.js](ego/HazardEffects.js) | Pegel, Eis, Brände, Niederschlag, Blitze, Partikel und Donner |
+| [VillageResponse.js](ego/VillageResponse.js) | Wache, Wiederaufbau, Winterkleidung, Flucht und Löschwasser |
+| [hazard-check.mjs](hazard-check.mjs), [browser-check.py](browser-check.py) | GLB-Prüfung, Bilanz, Wiederherstellung und Spielabläufe |
+
 ## Helden, Würfel und Begegnungen
 
 Wähle beim Ortsbeginn oben rechts DSA 4.1 oder DSA 5. Der erste Besuch beginnt mit 4.1. Später öffnet **Esc** oder **Menü** die Regelwahl. Bei aktiver Mausbindung gibt der Browser mit dem ersten Esc eventuell nur den Mauszeiger frei. **C** oder ein Klick auf die Vitalwerte öffnet den Heldenbogen. Dort lassen sich Rüstung, AT/PA-Verteilung, Manöver, Ansage und Zauber wählen.
@@ -42,7 +70,7 @@ Wähle beim Ortsbeginn oben rechts DSA 4.1 oder DSA 5. Der erste Besuch beginnt 
 
 **Erster Rundgang.** Am Stand vor dir kannst du um den Preis feilschen oder Unterricht kaufen. Stelle dich westlich des Marktplatzes vor den Waffenmeister. Wähle H und nähere dich auf etwa einen Meter für ein Handgemenge. Nordwestlich steht das Pferd Falk. Reite die Nordstraße entlang. Nach rund 36 Metern stellt sich ein Wegelagerer in den Weg. Steige ab, sprich ihn mit E an oder kämpfe. Ein Erfolg bringt pro Ort und Spieltag einmal 8 AP.
 
-**Proben.** Bei der 4.1-Probe verändert die Erschwernis den Punktevorrat. Ein negativer Rest senkt alle drei Zielwerte. In der 5er-Probe sinkt jeder Zielwert um die Erschwernis. Übrige Punkte ergeben QS 1 bis 6. Die drei Körper der W20-Szene haben je zwölf Ecken und zwanzig Dreiecke. Cannon-es bewegt sie in getrennten Bahnen. Die oberste Flächennormale bestimmt die Zahl. Die Beschriftung und die Probe benutzen dieselbe Zuordnung. AT und PA laufen als einzelne W20-Proben mit Bestätigungswurf. Die Wachen vergleichen Verbergen mit Sinnesschärfe im Hintergrund.
+**Proben.** Bei der 4.1-Probe verändert die Erschwernis den Punktevorrat. Ein negativer Rest senkt alle drei Zielwerte. In der 5er-Probe sinkt jeder Zielwert um die Erschwernis. Übrige Punkte ergeben QS 1 bis 6. Die drei Körper der W20-Szene haben je zwölf Ecken und zwanzig Dreiecke. Havok bewegt sie in getrennten Bahnen. Die oberste Flächennormale bestimmt die Zahl. Die Beschriftung und die Probe benutzen dieselbe Zuordnung. AT und PA laufen als einzelne W20-Proben mit Bestätigungswurf. Die Wachen vergleichen Verbergen mit Sinnesschärfe im Hintergrund.
 
 **Geld und Fortschritt.** Tagesproben der örtlichen Handwerker beeinflussen die Kaufpreise ihrer Waren. Sie hängen von Person, Spieltag, Regelwerk und Nässe ab. Der Worker berechnet den Kaufpreis erneut und bucht Unterricht und Heilung im Haushalt der Lehrperson. Unterricht kostet AP und vier Kreuzer je Punkt des Zielwerts. Eine Behandlung kostet 45 Kreuzer. In Tannhag hilft auch die örtliche Kräuterkundige. Die Satteltaschen reservieren bis zu 16 Einheiten der vorhandenen Ladung. Hole sie vor dem Verkauf zurück.
 
@@ -66,7 +94,7 @@ Der Browser speichert Bogen, Satteltaschen und abgeschlossene Begegnungen pro Mo
 
 ## Teil 1 – Blender 4.x
 
-Das ZIP enthält alle 76 bereits exportierten Module, davon 27 für die bornländische Kate. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
+Das ZIP enthält alle 81 bereits exportierten Module, davon 27 für die bornländische Kate. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P Siedlung.py

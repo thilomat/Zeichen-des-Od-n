@@ -855,6 +855,8 @@ options = dict(export_format='GLB', use_selection=True, export_apply=True,
 if bpy.app.version >= (4, 2, 0):
     options.update(export_vertex_color='ACTIVE', export_active_vertex_color_when_no_material=True)
 
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import Fraktur
 only = set(sys.argv[sys.argv.index('--') + 1:]) if '--' in sys.argv else set()
 bpy.context.preferences.filepaths.save_version = 0
 for name, build in GENERATORS.items():
@@ -876,8 +878,5 @@ for name, build in GENERATORS.items():
         obj.empty_display_size = .1
         coll.objects.link(obj)
         meshes.append(obj)
-    bpy.ops.object.select_all(action='DESELECT')
-    for obj in meshes:
-        obj.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(out / (name + '.glb')), **options)
+    Fraktur.export(name,meshes,out,material,options)
     print('Modul', name)

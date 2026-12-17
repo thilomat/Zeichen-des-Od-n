@@ -979,6 +979,94 @@ farStone,farLime,farOak,farRoof=[material('LOD_'+k,c,.85,graded=True) for k,c in
  ('Stone',(.32,.255,.196)),('Lime',(.716,.554,.321)),('Wood',(.123,.045,.02)),('Roof',(.25,.095,.044))]]
 for m in [straw,farStone,farLime,farOak,farRoof,window]:m.use_backface_culling=False
 
+# Courtyard equipment and hand tools. North = +Y, up = +Z.
+def well():
+    for k in range(5):
+        for i in range(15):
+            a=tau*(i+.48*(k%2))/15
+            def stonepoint(angle,r,z):
+                return V((r*cos(angle),r*sin(angle),z))
+            r=rand(.96,1.04)+(.078 if k==4 else 0)
+            ring=[(a-.20,.682),(a-.205,r),(a+.205,r),(a+.20,.682)]
+            z=k*.204-.125
+            prism([stonepoint(t,s,z) for t,s in ring],[stonepoint(t,s,z+rand(.181,.207)) for t,s in ring],stone,.012)
+    post(0,0,.228,.717,.055,pond,32,0)
+    for x in [-.988,.988]:
+        box(x,0,1.63,.179,.216,3.36,dark)
+        for h in [.958,1.92,2.4]:box(x,0,h,.206,.24,.062,iron,.008)
+        for s in [-1,1]:
+            beam((x,0,2.08),(x,.77*s,2.784),.097,.12,oak)
+            beam((x,0,3.39),(x,1.31*s,2.56),.114,.133,dark)
+    cylinder((-1.23,0,2.18),(1.4,0,2.18),.108,oak)
+    for i in range(16):
+        x=-.22+i*.028
+        cylinder((x,0,2.18),(x+.026,0,2.18),.148,vellum,16,.003)
+    cylinder((0,-.139,2.17),(0,-.139,.25),.018,vellum)
+    beam((1.377,0,2.18),(1.377,0,1.766),.062,.07,iron)
+    cylinder((1.377,0,1.783),(1.657,0,1.783),.041,cut)
+    for s in (-1,1):
+        for i in range(6):
+            for j in range(11):
+                x=-1.42+.26*j; y=.218*i
+                v=[V((x+u,s*(y+v),3.49-.635*(y+v)-.044*i/6+rand(-.011,.011))) for u,v in [(0,0),(.251,0),(.255,.31),(.034,.32)]]
+                prism(v,[q+Z*.047 for q in v],slate,.004)
+    cylinder((-1.5,0,3.54),(1.5,0,3.54),.081,dark)
+
+def bucket():
+    for i in range(16):
+        a=tau*i/16
+        def arc(r,z):
+            return [V((cos(t)*u,sin(t)*u,z)) for t,u in [(a-.19,r),(a+.19,r),(a+.19,r-.019),(a-.19,r-.019)]]
+        prism(arc(.146,0),arc(.187,rand(.297,.318)),cut if i%4==0 else oak,.003)
+    post(0,0,.017,.142,.019,dark,16,.001)
+    for h in [.043,.24]:
+        for j in range(20):
+            def rim(i):return V((cos(i*tau/20),sin(i*tau/20),0))*(.15+h*.137)+Z*h
+            cylinder(rim(j),rim(j+1),.012,iron,6,0)
+    for j in range(14):
+        def arcpos(i):return (.19*cos(i*pi/14),0,.278+.226*sin(i*pi/14))
+        cylinder(arcpos(j),arcpos(j+1),.011,iron,7,0)
+    cylinder((-.073,0,.493),(.073,0,.493),.023,cut)
+
+def sled():
+    for x in [-.586,.586]:
+        v=[V((x,y,z)) for y,z in [(-1.32,.08),(.81,.08),(1.09,.15),(1.32,.31),(1.39,.51),(1.37,.66),(1.23,.75)]]
+        for a,b in zip(v,v[1:]):
+            beam(a,b,.098,.125,cut)
+            beam(a-Z*.064,b-Z*.064,.106,.017,iron,.002)
+        for y in [-.98,-.19,.67]:
+            beam((x,y,.086),(x,y+.05,.51),.112,.105,oak)
+            box(0,y,.49,1.41,.138,.13,dark)
+        for y in [-1.12,1.036]:post(x,y,.502,.043,.47,oak)
+        box(x,0,.874,.061,2.26,.104,oak)
+    for i in range(7):box((i-3)*.188,0,.583,.181,2.34,.08,cut if i%2 else oak)
+    for y in [-1.115,1.059]:box(0,y,.782,1.217,.097,.236,dark)
+    for x in [-.555,.555]:cylinder((x,1.188,.556),(0,2.26,.62),.017,leather,8,0)
+
+def axe():
+    beam((0,0,-.38),(.041,.02,.43),.049,.055,cut)
+    for i in range(13):post(.008,0,-.326+.013*i,.034,.011,leather,8,0)
+    a=[V((x,-.034,z)) for x,z in [(-.23,.175),(-.132,.255),(.114,.27),(.123,.387),(-.111,.406),(-.251,.465),(-.267,.32)]]
+    prism(a,[v+Y*.068 for v in a],iron,.007)
+    for h in [.304,.371]:nail(.034,-.04,h,.015,brass)
+
+def fir():
+    cylinder((0,0,-.12),(.04,0,6.32),.198,dark,9,0,.025)
+    for i in range(74):
+        t=i*2.39
+        z=1.19+i*.068
+        r=(6.76-z)*rand(.18,.34)
+        tip=V((r*cos(t),r*sin(t),z-r*.33))
+        base=V((.04,0,z))
+        cylinder(base,tip,.023,oak,5,0,.006)
+        for j in range(5):
+            q=base.lerp(tip,j*.194)
+            u=V((-sin(t),cos(t),0))*(.08+r*.21)
+            d=V((cos(t),sin(t),-.73))*.54
+            add([q,q-u+d*.45,q+d,q+u+d*.45,q+Z*.18],[(0,1,4),(1,2,4),(2,3,4),(3,0,4)],leaf,0)
+
+pond=material('WellWater',(.038,.141,.174),.18)
+
 anchors={'DiningChair':('Seat',(0,0,.46)), 'Bed':('Sleep',(0,0,.74)), 'ChildBed':('Sleep',(0,0,.5))}
 generators={
  'MarketStall':stall,'Loom':loom,'Wagon':wagon,'Crate':crate,'Grain':grain,'Hedge':fence,'Distant':skyline,
@@ -992,6 +1080,7 @@ generators={
  'Tapestry':banner,'Rug':carpet,'Table':table,'Stool':stool,'Bookcase':shelves,
  'Wardrobe':wardrobe,'Bed':bed,'Hearth':hearth,'Candelabrum':lamp,'Alembic':retort,
  'Herbs':foliage,'Books':row,'Chest':chest,'CoinPurse':purse,
+ 'Prop_Village_Well':well,'Prop_Water_Bucket':bucket,'Prop_Winter_Sled':sled,'Prop_Axe':axe,'Prop_Fir':fir,
  'Potion':lambda:bottle(0,0,0,1.07,glass,True),'Scroll':scroll,
 }
 # Each Blender collection contains one kit component at its insertion point.
@@ -1020,10 +1109,12 @@ for name,build in (generators.items() if __name__ == '__main__' else []):
         coll.objects.link(obj)
         meshes.append(obj)
     catalogue[name]=meshes
-for name,meshes in catalogue.items():
-    bpy.ops.object.select_all(action='DESELECT')
-    for obj in meshes:obj.select_set(True)
-    bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')), **options)
+if catalogue:
+    import sys
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    import Fraktur
+    for name,meshes in catalogue.items():
+        Fraktur.export(name,meshes,out,material,options)
 
 # Character stage uses a fresh scene after saving all building modules.
 """Rigged village inhabitants for Blender 4.3.2, metre scale, facing -Y."""

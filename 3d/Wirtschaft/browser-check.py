@@ -52,6 +52,63 @@ def exercise(browser, style):
     assert js("""pose(5.3,5);const original=a.rules.probe.bind(a.rules)
         a.rules.probe=name=>original(name,[2,3,4])
         await a.climb();advance(45);return m.pos.y""") > (3.4 if style=="kate" else 6.7)
+    # Destruction, fire and repair use real workers, funds and stock, including stream-out/in.
+    assert js("""pose(9.64,-1.84,Math.PI,-.33);w.scene.render()
+        const d=w.destruction,q=d.ray().obj
+        if(q?.kind!=='Loom')return q?.kind
+        d.attack(false,true);advance(5);d.attack(false,true);w.tick(0);w.scene.render()
+        await d.drain()
+        const h=w.state.hazards
+        return [w.scene.getPhysicsEngine().getPhysicsPluginName(),d.debris.length,
+          d.debris.some(f=>f.agg.body.getLinearVelocity().length()>0),q.hidden,h.blocked.length,h.fine]
+    """)==['HavokPlugin',6,True,True,1,64]
+    data=js("""const d=w.destruction,read=()=>[w.hero.money,w.state.treasury,w.state.stock.timber,w.people.people.find(p=>p.job==='join').wallet]
+        const old=read()
+        advance(320);await d.drain();w.tick(0)
+        return [read().map((n,i)=>n-old[i]),w.state.hazards,d.debris.length,d.solids.size]""")
+    print('Reparatur',data,flush=True)
+    assert data[0]==[-64,46,-1.5,18] and not data[1]['blocked'] and data[2:]==[0,0],data
+    fire=js("""const d=w.destruction,p=[...d.parts.values()].find(p=>p.kind==='Loom')
+        const old=w.hazards.chance;w.hazards.chance=()=>.998
+        d.strike(p,0,false,true);advance(3);const count=w.hazards.flames.size
+        const fetching=w.people.near.some(v=>v.bucket)
+        advance(130);w.hazards.chance=old;await d.drain()
+        return [count,fetching,w.hazards.flames.size,w.state.hazards.blocked.length]
+    """)
+    print("Feuer",fire,flush=True)
+    assert fire==[1,True,0,0]
+    assert js("""const d=w.destruction
+        click('#forecast');click('[data-mode="winter"]');await d.drain();w.tick(.1)
+        return [w.climate.state.frozen,w.climate.state.schnee>.6,w.freight.pool[0].vehicle]
+    """)==[True,True,"Prop_Winter_Sled"]
+    assert js("""const d=w.destruction
+        d.post({op:'weather',mode:'thaw'});await d.drain();advance(85);await d.drain()
+        const lost=w.state.hazards.lost
+        advance(130);await d.drain()
+        return [lost>0,w.state.hazards.lost===lost,w.climate.state.level>.1,w.people.near.some(p=>p.h>=2)]
+    """)==[True]*4
+    assert js("""const d=w.destruction
+        d.post({op:'weather',mode:'sun'});await d.drain();w.tick(.1)
+        pose(5.3,5);const wall=[...d.parts.values()].find(p=>p.home?.id===1&&/^(Stone|Log)Wall$/.test(p.kind))
+        if(!wall)return 'wall missing'
+        d.strike(wall,200);await d.drain()
+        const down=[...d.parts.values()].some(p=>p.home===wall.home&&p.hidden&&p.kind.includes('Roof'))
+        pose(42,0);pose(5.3,5)
+        return [down,d.parts.get(wall.key)?.hidden,d.debris.length<=48]
+    """)==[True]*3
+    # Force exactly one strike on a dry market stall and let the next ignition spread.
+    assert js("""const d=w.destruction
+        const stall=[...d.parts.values()].find(p=>p.kind==='MarketStall'&&!p.hidden)
+        if(!stall)return 'Stand fehlt'
+        const old=w.hazards.chance;w.hazards.chance=()=>.5
+        const fx=w.hazards
+        fx.lightning(stall);w.tick(.01);w.scene.render()
+        const flash=w.climate.state.flash>0&&fx.light.isEnabled()
+        fx.chance=()=>.001;fx.spread=5;w.tick(.1);await d.drain()
+        fx.chance=old
+        const origins=w.state.hazards.damage.filter(p=>p.fire)
+        return [flash,origins.length>=2,origins.every(p=>!p.player)]
+    """)==[True,True,True]
     assert not errors, errors
     page.close()
     print("OK", style, flush=True)

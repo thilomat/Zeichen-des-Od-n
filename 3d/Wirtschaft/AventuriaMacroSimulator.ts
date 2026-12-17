@@ -1,4 +1,6 @@
 // Pure data layer. The same seed, day and player ledger produce the same state on a worker or in Node.
+import { spec, forecast, scenarios } from './Hazards.ts'
+import type { WeatherMode, Damage, Incident } from './Hazards.ts'
 import {
   REGIONS,
   CITIES,
@@ -427,7 +429,40 @@ const spoil = goods.map((g) =>
         ? 0.023
         : 0,
 )
+const grain = new Set([ix.wheat, ix.barley, ix.hay])
+const growing = new Set(['field', 'orchard', 'wine', 'herb', 'bee'])
 export class Settlement {
+  damage = new Map<string, Damage>()
+  fine = 0
+  flooded = false
+  lost = 0
+  weather: WeatherMode = 'auto'
+  winter = false
+  harvest = false
+  detour = false
+  get hazardReport() {
+    return {
+      damage: structuredClone([...this.damage.values()]),
+      fine: this.fine,
+      flooded: this.flooded,
+      lost: this.lost,
+      mode: this.weather,
+      blocked: [...this.suspended.keys()],
+    }
+  }
+  get suspended() {
+    const workers = new Map<string, Job>()
+    for (const d of this.damage.values())
+      if (d.worker && d.job && (d.hp === 0 || d.fire)) workers.set(d.worker, d.job)
+    return workers
+  }
+  conditions(day: number) {
+    const c = forecast(day, this.site.x, this.site.z, this.weather)
+    this.winter = c.winter
+    this.harvest = c.harvest
+    this.detour = c.flood || this.flooded
+    return c
+  }
   site: Site
   people: ReturnType<typeof distribute>
   land: Plan
@@ -483,7 +518,9 @@ export class Settlement {
   quote() {
     for (let k = 0; k < nG; k++)
       this.prices[k] =
-        commodities[k][2] * inside(1.48 - (0.48 * this.stock[k]) / this.target[k], 0.54, 1.65)
+        commodities[k][2] *
+        inside(1.48 - (0.48 * this.stock[k]) / this.target[k], 0.54, 1.65) *
+        (this.winter && food.includes(k) ? 1 + 2.85 * max(0, 1 - this.stock[k] / this.target[k]) : 1)
   }
 }
 type Trade = {
@@ -496,6 +533,7 @@ type Trade = {
 }
 export type Purchase =
   | Trade
+  | { action: 'disaster'; day: number; id: string; price: number; events: Incident[] }
   | {
       day: number
       id: string
@@ -518,10 +556,11 @@ export function houseSite(index: number) {
     z = face * (10 + row * 20)
   return { index, x, z, face }
 }
-type Options = { seed?: number; raidScale?: number }
+type Options = { offset?: number; seed?: number; raidScale?: number }
 export class AventuriaMacroSimulator {
   seed: number
   raidScale: number
+  offset = 0
   day = 0
   private serial = 0
   settlements: Settlement[]
@@ -620,6 +659,7 @@ export class AventuriaMacroSimulator {
   }
   initialMoney = 0
   constructor(options: Options = {}) {
+    this.offset = options.offset ?? 0
     this.seed = options.seed ?? 1034
     this.raidScale = options.raidScale ?? 1
     if (!Number.isSafeInteger(this.seed) || !Number.isFinite(this.raidScale) || this.raidScale < 0)
@@ -639,16 +679,109 @@ export class AventuriaMacroSimulator {
     if (!s) throw Error('Unbekannter Ort: ' + id)
     return s
   }
+  private inundate(s: Settlement) {
+    if (s.flooded) return
+    s.flooded = s.detour = true
+    for (const k of grain) {
+      const amount = min(s.stock[k] * 0.22, s.demand[k] * 3)
+      this.balance.waste[k] += amount
+      s.lost += amount
+      s.stock[k] -= amount
+    }
+    for (const d of s.damage.values()) if (d.h < 0.39) d.fire = false
+  }
+  incident(id: string, events: Incident[]) {
+    const s = this.get(id)
+    let price = 0
+    const accepted: Incident[] = []
+    for (const event of events) {
+      switch (event.op) {
+        case 'change': {
+          const d = event.value
+          if (
+            !d.key ||
+            ![d.hp, d.x, d.n, d.h].every(Number.isFinite) ||
+            d.hp < 0 ||
+            d.hp > spec(d.kind).hp ||
+            (d.fire && !spec(d.kind).fuel)
+          )
+            continue
+          const old = s.damage.get(d.key)
+          if (d.player && (!old || old.hp > 0) && (!old?.player || !d.hp)) s.fine += !d.hp ? 52 : 12
+          if (d.hp === spec(d.kind).hp && !d.fire) s.damage.delete(d.key)
+          else s.damage.set(d.key, { ...d })
+          break
+        }
+        case 'fine': {
+          if (!Number.isSafeInteger(event.amount) || event.amount <= 0 || event.amount > s.fine) continue
+          s.fine -= event.amount
+          s.treasury += event.amount
+          price += event.amount
+          this.stats.externalCash += event.amount
+          break
+        }
+        case 'repair': {
+          const d = s.damage.get(event.key)
+          if (!d || d.hp !== 0 || d.fire) continue
+          const { stone, wage, units } = spec(d.kind),
+            k = stone ? ix.stone : ix.timber
+          if (s.stock[k] < units || s.treasury < wage) continue
+          const snapshot = this.activate(id),
+            index = snapshot.residents.findIndex((r) => r.id === event.artisan)
+          const artisan = snapshot.residents[index]
+          if (
+            !artisan ||
+            ![stone ? 'mason' : 'join', 'wood', 'smith', 'day'].includes(artisan.job ?? '')
+          )
+            continue
+          if (!this.wallets.has(id))
+            this.wallets.set(id, {
+              values: snapshot.residents.map((r) => r.wallet),
+              weights: snapshot.residents.map((r) => (r.job ? jobs[byJob[r.job]].wage : 3)),
+            })
+          this.wallets.get(id)!.values[index] += wage
+          s.treasury -= wage
+          s.households += wage
+          this.stats.wages += wage
+          s.stock[k] -= units
+          this.balance.used[k] += units
+          s.damage.delete(event.key)
+          break
+        }
+        case 'weather':
+          if (!scenarios.includes(event.mode)) continue
+          s.weather = event.mode
+          if (!s.conditions(this.day + this.offset).flood) s.detour = s.flooded = false
+          break
+        case 'flood':
+          this.inundate(s)
+          break
+        default:
+          continue
+      }
+      accepted.push(structuredClone(event))
+    }
+    if (!accepted.length) return false
+    s.quote()
+    this.ledger.push({ action: 'disaster', id, day: this.day, price, events: accepted })
+    return true
+  }
   private produce(s: Settlement) {
     const n = s.site.population,
       b = s.stock,
       m = this.balance
+    const weather = s.conditions(this.day + this.offset)
+    if (weather.flood) this.inundate(s)
+    else s.flooded = false
+    s.detour = s.flooded
+    const paused = s.damage.size ? [...s.suspended.values()] : []
     let payroll = 0
     s.shifts.fill(0)
     for (const i of s.active) {
       const r = recipes[i],
         assigned = s.people.counts[i]
-      let shifts = assigned
+      if ((s.winter || s.flooded) && growing.has(jobs[i].id)) continue
+      let shifts = assigned - (paused.length ? paused.filter((j) => j === jobs[i].id).length : 0)
       for (const [k, q] of r.input) shifts = min(shifts, b[k] / q)
       for (const [k, q] of r.output) shifts = min(shifts, s.capacity[k] / q)
       // Each recipe is atomic. Never debit inputs for the unfilled part of a shift.
@@ -660,7 +793,7 @@ export class AventuriaMacroSimulator {
         m.used[k] += amount
       }
       for (const [k, q] of r.output) {
-        const amount = q * shifts
+        const amount = q * shifts * (s.harvest && grain.has(k) ? 3.75 : 1)
         b[k] += amount
         m.made[k] += amount
       }
@@ -705,7 +838,7 @@ export class AventuriaMacroSimulator {
       purchase(k, n * commodities[k][3])
     }
     for (const k of resources) {
-      const loss = max(b[k] * spoil[k], b[k] - s.target[k] * 9)
+      const loss = max(b[k] * spoil[k], b[k] - s.target[k] * (grain.has(k) ? 15 : 9))
       b[k] -= loss
       m.waste[k] += loss
     }
@@ -774,7 +907,7 @@ export class AventuriaMacroSimulator {
     const freight = rooms * (0.65 + min(0.75, logistics / a.site.population))
     for (const k of resources) {
       if (k === ix.water || !b.demand[k]) continue
-      const spare = a.stock[k] - a.target[k] * 1.05
+      const spare = a.stock[k] - a.target[k] * (grain.has(k) && (a.harvest || a.winter) ? 7 : 1.05)
       if (spare < 1) continue
       const missing = b.target[k] - b.stock[k] - b.incoming[k]
       if (missing < 1) continue
@@ -812,7 +945,8 @@ export class AventuriaMacroSimulator {
       route: r.id,
       good: goods[best],
       units: qty,
-      due: this.day + ceil(r.distance / speed),
+      due:
+        this.day + ceil(r.distance / speed) + (r.mode === 'Strasse' && (a.detour || b.detour) ? 2 : 0),
       start: this.day,
       payment: bid,
       checked: false,
@@ -861,6 +995,7 @@ export class AventuriaMacroSimulator {
   checkpoint() {
     return {
       version: 1,
+      offset: this.offset as number | undefined,
       seed: this.seed,
       raidScale: this.raidScale,
       day: this.day,
@@ -873,13 +1008,15 @@ export class AventuriaMacroSimulator {
     for (const e of data.ledger) {
       sim.tick(e.day - sim.day)
       const booked =
-        e.action === 'service'
-          ? sim.service(e.id, e.person, e.service, e.price)
-          : e.action === 'loot'
-            ? sim.loot(e.id, e.person, e.box)
-            : e.action === 'sell'
-              ? sim.sell(e.id, e.good, e.units)
-              : sim.buy(e.id, e.good, e.units, e.price)
+        e.action === 'disaster'
+          ? sim.incident(e.id, e.events)
+          : e.action === 'service'
+            ? sim.service(e.id, e.person, e.service, e.price)
+            : e.action === 'loot'
+              ? sim.loot(e.id, e.person, e.box)
+              : e.action === 'sell'
+                ? sim.sell(e.id, e.good, e.units)
+                : sim.buy(e.id, e.good, e.units, e.price)
       if (!booked || sim.ledger.at(-1)?.price !== e.price) throw Error('Ungültiger Buchungssatz')
     }
     return sim.tick(data.day - sim.day)
@@ -943,6 +1080,7 @@ export class AventuriaMacroSimulator {
         progress: inside((this.day - c.start + hour / 24) / (c.due - c.start), 0, 1),
       }))
     return {
+      hazards: s.hazardReport,
       site: structuredClone(site),
       day: this.day,
       hour,
@@ -1037,6 +1175,7 @@ function residentsOf(
   const total = weights.reduce((a, b) => a + b, 0)
   let share = 0,
     distributed = 0
+  const suspended = s.suspended
   return byBed.map((job, i) => {
     const special = fixed[i],
       bedId = special?.[0] ?? id + '/bed/' + i
@@ -1066,7 +1205,11 @@ function residentsOf(
       wallet: balances?.[i] ?? wallet,
       home,
       slot,
-      onShift: !!job && workingAt(jobs[byJob[job]], hour),
+      onShift:
+        !!job &&
+        !suspended.has(id + '/' + i) &&
+        !((s.winter || s.flooded) && growing.has(job)) &&
+        workingAt(jobs[byJob[job]], hour),
       workplace: job
         ? plot
           ? {
