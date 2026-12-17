@@ -8,6 +8,9 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial.js'
 import '@babylonjs/core/Meshes/thinInstanceMesh.js'
 import { Wind } from './wind.js'
+import { Boden } from './patina.js'
+import { picture } from './materials.js'
+import { range } from './people.js'
 
 const { abs, min, max, hypot, sin, cos, PI, floor } = Math
 const clip = (t) => min(1, max(0, t))
@@ -58,6 +61,7 @@ function firmament(scene) {
       vertexSource: `precision highp float; attribute vec3 position;uniform mat4 worldViewProjection;
  varying vec3 eye;void main(){eye=position;gl_Position=worldViewProjection*vec4(position,1.);}`,
       fragmentSource: `precision highp float;varying vec3 eye;uniform float night;uniform float hour;
+uniform float overcast;
  float hash(vec2 p){return fract(sin(dot(p,vec2(65.48,119.7)))*43758.5453);}
  float clouds(vec2 p){vec2 a=floor(p);vec2 b=fract(p);b=b*b*(3.-2.*b);
  return mix(mix(hash(a),hash(a+vec2(1.,0.)),b.x),mix(hash(a+vec2(0.,1.)),hash(a+1.),b.x),b.y);}
@@ -69,18 +73,21 @@ function firmament(scene) {
  vec2 p=d.xz/(h+.16)*2.+hour;
  float c=.49*clouds(p)+.27*clouds(2.4*p)+.14*clouds(5.1*p)+.08*clouds(13.6*p);
  vec3 amber=vec3(1.,.51,.19);
- sky=mix(sky,mix(vec3(.94,.93,.89),amber,dusk*.69),smoothstep(.41,.72,c)*.79);
+ sky=mix(sky,mix(vec3(.94,.93,.89),amber,dusk*.69),smoothstep(.41-.3*overcast,.72-.16*overcast,c)*.79);
+ sky=mix(sky,vec3(.6,.62,.64)*(.82+.24*c),overcast*.7);
+ hot*=1.-.75*overcast;
  sky+=vec3(1.,.72,.38)*pow(hot,24.)*.84+vec3(1.,.93,.84)*pow(hot,2300.)*4.;
  float star=step(.998,hash(floor((d.xy+d.z)*580.)))*smoothstep(0.,.36,h);
  vec3 moonlight=vec3(.043,.061,.106)*(.77+c)+vec3(star*.6);
  gl_FragColor=vec4(mix(sky,moonlight,night),1.);}`,
     },
-    { attributes: ['position'], uniforms: ['worldViewProjection', 'night', 'hour'] },
+    { attributes: ['position'], uniforms: ['worldViewProjection', 'night', 'hour', 'overcast'] },
   )
   shader.backFaceCulling = false
   sky.material = shader
-  return (n, t) => {
+  return (n, t, overcast = 0) => {
     shader.setFloat('night', n)
+    shader.setFloat('overcast', overcast)
     shader.setFloat('hour', ((t - 360) * Math.PI) / 720)
   }
 }
@@ -190,7 +197,7 @@ class Geometry {
   }
 }
 
-export function landscape(scene, surfaces, sun, library, snapshot, manager, fast) {
+export function landscape(scene, surfaces, sun, library, snapshot, manager, fast, climate) {
   let state = 49575 + snapshot.site.x * 31 + snapshot.site.z
   const rng = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const update = firmament(scene)
@@ -208,17 +215,27 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
   gravel.backFaceCulling = false
   gravel.twoSidedLighting = true
   surfaces.apply(gravel)
+  // Ground from the CC0 photo textures of the main game: meadow as albedo, the soil normal
+  // map for both, mud from a second texture. Boden blends them per vertex and adds puddles.
   const soil = new PBRMaterial('M_Erde', scene)
   soil.metallic = 0
+  soil.roughness = 0.92
   soil.backFaceCulling = false
   soil.twoSidedLighting = true
-  surfaces.apply(soil, 5)
+  soil.albedoTexture = picture(scene, 'leafy_grass_diff.jpg')
+  soil.albedoTexture.uScale = soil.albedoTexture.vScale = 0.62
+  soil.bumpTexture = picture(scene, 'forest_ground_04_nor_gl.jpg')
+  soil.bumpTexture.uScale = soil.bumpTexture.vScale = 0.62
+  soil.bumpTexture.level = 0.85
+  soil.invertNormalMapY = true
+  new Boden(soil, climate, picture(scene, 'forest_ground_04_diff.jpg'))
   const tufts = new Geometry(),
     pine = new Geometry(),
     twigs = new Geometry(),
     bush = new Geometry(),
     stone = new Geometry(),
-    blooms = new Geometry()
+    blooms = new Geometry(),
+    hay = new Geometry()
   for (let i = 0; i < 11; i++) {
     const a = i * 2.39
     tufts.blade(
@@ -292,6 +309,13 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       }
     }
   for (let i = 1; i < 5; i++) stone.face(12, 13 + i, 12 + i)
+  // Trampled straw and hay on the mud, lying flat.
+  for (let i = 0; i < 7; i++)
+    hay.blade(0.18 * cos(i * 2.2), 0.004, 0.18 * sin(i * 2.2), i * 2.2 + 0.4, 0.2 + 0.12 * rng(), 0.012, 0.011, [
+      0.5 + 0.12 * rng(),
+      0.38 + 0.08 * rng(),
+      0.16,
+    ])
 
   // One draw per kind of plant. Tiles only deliver matrices, the carriers below collect
   // them. Small plants and grain stay within one tile of the player, trees and hedges
@@ -325,6 +349,7 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
   carrier('Blüten', blooms, meadow, true)
   carrier('Äste', twigs, plain, true)
   carrier('Kiesel', stone, gravel, true)
+  carrier('Stroh', hay, plain, true)
   carrier('Baumsaum', pine, plain, false, !fast)
   carrier('Gebüsch', bush, plain, false)
   kitCarrier('Grain', null, true)
@@ -385,19 +410,24 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     const side = h.face * (n - h.z)
     return min(road, hypot(1.48 * (x - h.x - 2 * h.face), max(0, side + 4)), abs(side + 7.82) * 1.62)
   }
+  // Multipliers for the meadow photo, whose own colour is dark and realistic.
   const tint = {
-    wheat: [0.56, 0.41, 0.13],
-    barley: [0.54, 0.36, 0.1],
-    cattle: [0.2, 0.31, 0.09],
-    fruit: [0.22, 0.27, 0.08],
-    wine: [0.3, 0.25, 0.1],
-    timber: [0.12, 0.2, 0.07],
-    ore: [0.3, 0.28, 0.24],
+    wheat: [2.7, 2.05, 0.95],
+    barley: [2.55, 1.85, 0.85],
+    cattle: [2, 2.45, 1.55],
+    fruit: [1.95, 2.3, 1.45],
+    wine: [2.25, 2, 1.3],
+    timber: [1.55, 1.85, 1.25],
+    ore: [2.5, 2.35, 2.25],
   }
-  const lush = [0.2, 0.34, 0.085],
-    dry = [0.37, 0.39, 0.15],
-    earth = [0.44, 0.35, 0.23],
-    rutted = [0.32, 0.25, 0.17]
+  const lush = [1.75, 2.45, 1.45],
+    dry = [2.55, 2.4, 1.35]
+  // Mud on lanes, the market square and the drip line around every house.
+  function muddy(x, n, d) {
+    const h = lot(x, n)
+    const eaves = h ? clip(1.55 - range(h, x, n) * 1.05 - 0.3 * perlin(x * 1.3 + 2.1, n * 1.3)) : 0
+    return max(clip(1.9 - d), eaves)
+  }
   const chunks = new Map(),
     size = 40
   function tile(a, b) {
@@ -419,7 +449,8 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       sets[key] = array
     }
     const groundModel = new Geometry(),
-      div = fast ? 50 : 68
+      div = fast ? 50 : 68,
+      soilData = []
     for (let j = 0; j <= div; j++)
       for (let i = 0; i <= div; i++) {
         const x = sx + (size * i) / div,
@@ -434,21 +465,27 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
           0.13 * perlin(x * 2.3 + 7.1, n * 2.3)
         const trail = clip(1.9 - d),
           rut = clip(1.8 - abs(d - 0.54) * 6) * trail
-        const wet = clip(0.31 + perlin(x * 0.32, n * 0.32) * 1.13 + rut * 0.33)
+        const field = land?.good === 'wheat' || land?.good === 'barley'
+        const mud = max(muddy(x, n, d), field ? 0.55 : 0)
+        const spot = clip(0.5 + 0.95 * perlin(x * 0.36 + 13.1, n * 0.36 - 4.7) + 0.3 * perlin(x * 1.2, n * 1.2))
         const patch = clip(0.5 + 1.4 * perlin(x * 0.09 + 3.7, n * 0.09 - 1.9)),
           fine = perlin(x * 1.6 - 2.3, n * 1.6 + 5.1)
         const green = tint[land?.good] || lush.map((c, r) => lerp(c, dry[r], patch))
-        const path = earth.map((c, r) => lerp(c, rutted[r], rut))
-        const albedo = green.map(
-          (c, r) => lerp(c, path[r], trail) * (0.96 + 0.14 * fine - 0.22 * wet * (0.4 + 0.6 * trail)),
+        groundModel.v(
+          x,
+          relief(x, n) - 0.02 - 0.055 * rut,
+          -n,
+          green.map((c) => c * (0.93 + 0.14 * fine)),
         )
-        groundModel.v(x, relief(x, n) - 0.02 - 0.015 * rut, -n, albedo)
+        soilData.push(mud, rut, spot)
         groundModel.uv[k * 2] = x * 0.48
         groundModel.uv[k * 2 + 1] = n * 0.48
         if (i < div && j < div)
           groundModel.idx.push(k, k + 1, k + div + 1, k + 1, k + div + 2, k + div + 1)
       }
-    tiles.push(groundModel.mesh(scene, 'Trift ' + a + '/' + b, soil))
+    const ground = groundModel.mesh(scene, 'Trift ' + a + '/' + b, soil)
+    ground.setVerticesData('boden', new Float32Array(soilData), false, 3)
+    tiles.push(ground)
     const grass = [],
       fir = [],
       flowers = [],
@@ -456,7 +493,8 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       pebbles = [],
       branches = [],
       wheat = [],
-      rails = []
+      rails = [],
+      litter = []
 
     for (let i = 0; i < (fast ? 1050 : 2400); i++) {
       const x = sx + rng() * size,
@@ -466,9 +504,14 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       const y = relief(x, n),
         d = lane(x, n),
         land = plotAt(x, n)
-      if (d < 1.38) {
-        if (i % 5 === 0) pebbles.push([x, n, y - 0.031, 0.021 + rng() * 0.086, 0.027, 0.077])
-        else if (d > 0.95 && i % 3 === 0) grass.push([x, n, y - 0.05, 0.16, 0.11, 0.15])
+      const mire = muddy(x, n, d)
+      if (mire > 0.5) {
+        if (i % 7 === 0) pebbles.push([x, n, y - 0.031, 0.021 + rng() * 0.086, 0.027, 0.077])
+        else if (i % 4 === 0) litter.push([x, n, y - 0.03, 0.8 + 0.5 * rng()])
+        continue
+      }
+      if (mire > 0.22) {
+        if (i % 3 === 0) grass.push([x, n, y - 0.05, 0.17, 0.1 + 0.05 * rng(), 0.16])
         continue
       }
       if (land?.good === 'wheat' || land?.good === 'barley') {
@@ -557,6 +600,7 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     pack('Blüten', flowers, true)
     pack('Äste', branches, true)
     pack('Kiesel', pebbles, true)
+    pack('Stroh', litter, true)
     pack('Baumsaum', fir, true)
     pack('Gebüsch', bushes, true)
     pack('Grain', wheat, false)
@@ -633,8 +677,10 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     limit,
     plotAt,
     update(night, t, seconds = 0) {
-      update(night, t)
+      const w = climate.state
+      update(night, t, w['trübung'])
       wind.time = gust.time = seconds
+      meadow.diffuseColor.set(w.wiese[0], w.wiese[1], w.wiese[2])
     },
     carriers,
   }

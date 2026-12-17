@@ -3,6 +3,15 @@ import { ProceduralTexture } from '@babylonjs/core/Materials/Textures/Procedural
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore.js'
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js'
 
+// CC0 photo textures of the main game in ../Texturen (Poly Haven). The offline build embeds
+// them as data URLs in EGO_TEXTURES, studio.mjs copies them next to Siedlung.html otherwise.
+export function picture(scene, name) {
+  const url = globalThis.EGO_TEXTURES?.[name] || './Texturen/' + name
+  const texture = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE)
+  texture.anisotropicFilteringLevel = 8
+  return texture
+}
+
 // All coordinates are periodic. The same scalar height field drives colour, tangent normals and roughness.
 // mapIndex 0 = linear albedo multiplier, 1 = tangent normal, 2 = AO / perceptual roughness / metallic.
 ShaderStore.ShadersStore.weavePixelShader = `

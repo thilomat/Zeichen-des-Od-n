@@ -17,6 +17,8 @@ import { arrivals } from './freight.js'
 import { landscape } from './terrain.js'
 import { GOODS, goods } from '../AventuriaWorldData.ts'
 import { footfall } from './footsteps.js'
+import { weather, calendar } from './witterung.js'
+import { chimneySmoke } from './rauch.js'
 const $ = (q) => document.querySelector(q),
   canvas = $('#world'),
   veil = $('#veil'),
@@ -74,6 +76,18 @@ function quality() {
   } catch {}
   return 'auto'
 }
+// Season and wetness for tests and previews: ?jahreszeit=herbst&naesse=0.9 on the map page.
+function forcedWeather() {
+  try {
+    const q = new URLSearchParams(parent.location.search),
+      out = {}
+    if (q.get('jahreszeit')) out.jahreszeit = q.get('jahreszeit')
+    if (q.has('naesse')) out['nässe'] = Number(q.get('naesse'))
+    return out
+  } catch {
+    return {}
+  }
+}
 let toastTimer
 function toast(text, ms = 3500) {
   clearTimeout(toastTimer)
@@ -125,6 +139,7 @@ async function start() {
   }
   let { state, hero, day } = await request({ cmd: 'enter' })
   const site = state.site
+  const climate = weather(day + offset, forcedWeather())
   $('#town').textContent = $('#title').textContent = site.name
   $('#region').textContent = site.region.name + ' · ' + site.kind
   const engine = new Engine(canvas, false, {
@@ -158,7 +173,7 @@ async function start() {
   }
   resize()
   addEventListener('resize', resize)
-  const light = atmosphere(scene, camera, fast)
+  const light = atmosphere(scene, camera, fast, climate)
   const halo = new HighlightLayer('Interaktion', scene, {
     blurHorizontalSize: 0.56,
     blurVerticalSize: 0.56,
@@ -174,10 +189,12 @@ async function start() {
       $('progress').value = 5 + 64 * f
       $('#loading').textContent = 'Fachwerk und Einrichtung · ' + Math.round(100 * f) + ' %'
     },
+    climate,
   )
   const opened = new Set(state.opened)
   const blocks = stream(scene, kit, light, people, opened)
-  const land = landscape(scene, surfaces, light, kit, state, people, fast)
+  const land = landscape(scene, surfaces, light, kit, state, people, fast, climate)
+  const smoke = chimneySmoke(scene, people, kit, climate, fast)
   const move = walker(scene, camera, blocks.local, land.relief, land.limit)
   const freight = arrivals(scene, kit, light, land.relief)
   const sound = audio()
@@ -240,6 +257,7 @@ async function start() {
   function redraw(data) {
     const changed = data.day !== day
     day = data.day
+    if (changed) climate.day(day + offset)
     hero = data.hero
     if (data.state) {
       state = data.state
@@ -311,6 +329,14 @@ async function start() {
         row('Einwohner / Häuser', fmt(site.population) + ' / ' + fmt(people.homes.length)) +
         row('Ortskasse', fmt(state.treasury) + ' K') +
         row('Heute eingetroffen', state.deliveries.length + ' Lieferungen') +
+        row(
+          'Datum',
+          (({ tag, monat, jahreszeit }) =>
+            (monat === 'Namenlose Tage' ? tag + '. Namenloser Tag' : tag + '. ' + monat) +
+            ' · ' +
+            jahreszeit[0].toUpperCase() +
+            jahreszeit.slice(1))(calendar(day + offset)),
+        ) +
         '<p>WASD zum Gehen, Umschalt zum Laufen, Mausklick zum Umsehen. Mit E sprichst du Personen an und öffnest Türen. Auf dem Handy links laufen und rechts wischen.</p><div class="belt"><button id="mute">Schritte · ' +
         (sound.muted ? 'Aus' : 'An') +
         '</button><button id="quality">Grafik · ' +
@@ -622,8 +648,10 @@ async function start() {
     const house = blocks.local(x, n),
       floorUp = move.pos.y > 1.61
     const r = house && relative(house, x, n)
+    climate.time(night, t, seconds)
     land.stream(x, n)
     land.update(night, t, seconds)
+    smoke.update(seconds, t, x, n, night, reset)
     people.advance(t, dialog.hidden ? dt * speed : 0, x, n, reset)
     reset = false
 
@@ -680,6 +708,8 @@ async function start() {
       engine,
       scene,
       light,
+      climate,
+      smoke,
       camera,
       people,
       blocks,

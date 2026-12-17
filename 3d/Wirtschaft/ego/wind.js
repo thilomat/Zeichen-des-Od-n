@@ -8,6 +8,7 @@ export class Wind extends MaterialPluginBase {
     this.time = 0
     this.strength = strength
     this._enable(true)
+    this.markAllDefinesAsDirty()
   }
   getClassName() {
     return 'Wind'

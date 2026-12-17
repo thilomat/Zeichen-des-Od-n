@@ -16,6 +16,8 @@ import { Color3 as C, Color4 } from '@babylonjs/core/Maths/math.color.js'
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
 import { createSurfaces } from './materials.js'
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js'
+import { ColorCurves } from '@babylonjs/core/Materials/colorCurves.js'
+import { Patina, FINISH } from './patina.js'
 import { PointLight } from '@babylonjs/core/Lights/pointLight.js'
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js'
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js'
@@ -291,7 +293,7 @@ export function blueprint(home) {
   }
   return base
 }
-export async function library(scene, plan, surfaces, progress) {
+export async function library(scene, plan, surfaces, progress, climate) {
   const kinds = [...new Set(plan.parts.map((p) => p.kind))],
     library = new Map(),
     finishes = new Map()
@@ -300,6 +302,21 @@ export async function library(scene, plan, surfaces, progress) {
     finishes.set(m.name, m)
     const type = m.name.slice(2)
     surfaces.apply(m)
+    // Weathering for the shell and the far houses: roofs, stone, plaster and wood.
+    const finish = /Roof/.test(type)
+      ? 'roof'
+      : /Stone|Mortar/.test(type)
+        ? 'stone'
+        : /Lime/.test(type)
+          ? 'plaster'
+          : /Wood/.test(type)
+            ? 'wood'
+            : null
+    if (finish && climate) new Patina(m, climate, FINISH[finish])
+    // Field stone, lime and timber of a village were never this bright. Smoke and years darken them.
+    if (finish === 'stone') m.albedoColor.scaleInPlace(type.includes('Mortar') ? 0.8 : 0.72)
+    if (finish === 'plaster') m.albedoColor.multiplyInPlace(new C(0.8, 0.78, 0.72))
+    if (finish === 'wood') m.albedoColor.scaleInPlace(0.84)
     if (type === 'Embroidery') m.albedoColor.scaleInPlace(0.58)
     if (type === 'Window') {
       m.emissiveColor.set(0.495, 1.65, 2.78)
@@ -361,15 +378,25 @@ export function horizon(minute, night, out) {
   out.b = (0.8 - 0.32 * dusk) * day + 0.125 * night
   return out
 }
-export function atmosphere(scene, cam, fast) {
+export function atmosphere(scene, cam, fast, climate) {
   const cfg = scene.imageProcessingConfiguration
   cfg.toneMappingEnabled = true
   cfg.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
   cfg.exposure = 1.28
   cfg.contrast = 1.16
   cfg.vignetteEnabled = true
-  cfg.vignetteWeight = 0.46
+  cfg.vignetteWeight = 0.52
   cfg.vignetteStretch = 0.3
+  // A muted, earthy grade: less saturation, warm highlights, cool shadows.
+  const curves = new ColorCurves()
+  curves.globalSaturation = -16
+  curves.highlightsHue = 38
+  curves.highlightsDensity = 14
+  curves.shadowsHue = 205
+  curves.shadowsDensity = 12
+  curves.shadowsSaturation = -10
+  cfg.colorCurvesEnabled = true
+  cfg.colorCurves = curves
   const pipe = new DefaultRenderingPipeline('Abendlicht', true, scene, [cam])
   pipe.fxaaEnabled = true
   pipe.bloomEnabled = true
@@ -429,13 +456,18 @@ export function atmosphere(scene, cam, fast) {
     illuminate(time, lamps, player, night, minute, interior) {
       const day = 1 - night,
         theta = ((minute - 360) * TAU) / 1440,
-        low = cos(theta) ** 2
+        low = cos(theta) ** 2,
+        grey = climate?.state['trübung'] ?? 0
       cfg.exposure = (interior ? 1.32 : 1.07) + night * 0.23
       sky.intensity = (interior ? 0.45 : 0.5) + (interior ? 0.37 : 0.58) * day
       // Sky light from above, grass and loam bounce from below.
-      sky.diffuse.set(0.62 + 0.1 * day, 0.7 + 0.1 * day, 0.86 + 0.14 * day - 0.12 * low * day)
+      sky.diffuse.set(
+        0.62 + 0.1 * day + 0.04 * grey,
+        0.7 + 0.1 * day,
+        0.86 + 0.14 * day - 0.12 * low * day - 0.1 * grey,
+      )
       sky.groundColor.set(0.2 + 0.12 * day, 0.2 + 0.13 * day, 0.13 + 0.05 * day)
-      sun.intensity = 0.48 + day * (interior ? 1.91 : 4.4)
+      sun.intensity = 0.48 + day * (interior ? 1.91 : 4.4) * (1 - 0.55 * grey)
       // Warm, low morning and evening sun, nearly white at noon, cold moonlight.
       sun.diffuse.set(
         0.47 + 0.53 * day,
@@ -443,8 +475,15 @@ export function atmosphere(scene, cam, fast) {
         1 - (0.18 + 0.36 * low) * day,
       )
       horizon(minute, night, haze)
+      // Overcast sky: the same grey the sky shader mixes in.
+      const g = (0.82 + 0.1 * day) * (1 - 0.85 * night)
+      haze.set(
+        haze.r + (0.6 * g - haze.r) * grey * 0.7,
+        haze.g + (0.62 * g - haze.g) * grey * 0.7,
+        haze.b + (0.64 * g - haze.b) * grey * 0.7,
+      )
       scene.fogColor.copyFrom(haze)
-      scene.fogDensity = interior ? 0.013 : 0.0095 + 0.004 * low * day + 0.011 * night
+      scene.fogDensity = interior ? 0.013 : 0.0095 + 0.004 * low * day + 0.011 * night + 0.01 * grey
       scene.environmentIntensity = (interior ? 0.11 : 0.18) + 0.16 * day
       if (
         Math.abs(lastSun - minute) > 0.34 ||

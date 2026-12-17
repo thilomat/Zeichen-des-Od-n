@@ -58,9 +58,32 @@ Weitere Werte, jeweils vorher → nachher:
 - Truhe öffnen: Deckel, Beute und Hervorhebung
 - Figuren mit Skelett und Animation
 
+## Zweite Runde: Matsch, Witterung, Jahreszeiten
+
+Rückmeldung nach der ersten Runde: zu sauber für das Mittelalter, der Matsch war besser. Daraufhin:
+
+- **Boden aus Fotos.** Wiese und Matsch nutzen die CC0-Texturen des Hauptspiels (`leafy_grass`, `forest_ground_04`, Poly Haven). Ein Material-Plugin (`Boden` in `ego/patina.js`) mischt sie pro Ecke: Wege, Marktplatz und ein Streifen um jedes Haus sind Matsch, dazwischen Wiese. Fahrrinnen liegen tiefer und dunkler, auf dem Matsch liegt Stroh.
+- **Pfützen.** Sie bilden sich in Senken und Fahrrinnen, wachsen mit der Nässe, liegen glatt und spiegeln den Himmel. Das Spiegelbild wird aus demselben Verlauf wie die Himmelskuppel berechnet, ohne zusätzlichen Renderdurchgang.
+- **Verwitterung der Häuser.** Das Plugin `Patina` legt auf Dach, Stein, Putz und Holz aufsteigende Feuchte, Spritzdreck am Sockel, Regenspuren, fleckigen Schmutz und Moos. Jedes Haus altert etwas anders, gerechnet aus seiner Lage. Moos, Nässeglanz und Schnee bekommen nur Dächer, damit Tische innen sauber bleiben. Feldsteine, Mörtel, Putz und Holz sind dunkler, wie nach Jahren voller Herdrauch.
+- **Rauch.** Ein Partikelsystem für alle Schornsteine (`ego/rauch.js`). Die Herde brennen zu den Mahlzeiten und abends, in kalten Jahreszeiten den ganzen Tag. Beim Betreten eines Orts raucht es schon.
+- **Jahreszeiten.** `ego/witterung.js` hält einen Zustand mit Nässe, Moos, Dreck, Schnee, Trübung, Laub, Rauch und Wiesenfarbe. Er folgt dem aventurischen Kalender: Tag 1 der Kampagne ist der 1. Praios, Sommer ist Praios, Rondra und Rahja, Herbst Efferd bis Boron, Winter Hesinde bis Tsa, Frühling Phex bis Ingerimm. Die fünf Namenlosen Tage zählen zum Sommer. Übergänge werden über zehn Tage gemischt. Trübung macht Himmel, Nebel und Sonne grauer. Im Herbst liegt Laub, im Winter Schnee auf Dächern und Wiesen.
+- **Farbgebung.** Etwas weniger Sättigung, warme Lichter, kühle Schatten.
+
+Für ein späteres Wettersystem genügt `climate.set({ nässe: 1 })` nach Regen oder `climate.set({ jahreszeit: 'winter' })`. Zum Ansehen geht `Aventurien.html?ort=tannhag&jahreszeit=herbst&naesse=0.9`. In der Tasche steht jetzt das aventurische Datum mit Jahreszeit.
+
+Kosten: zwei Zeichenaufrufe mehr (Stroh und Rauch), etwas mehr Rechenarbeit pro Bildpunkt auf Boden und Häusern. Die Messwerte oben bleiben im Rahmen: Marktplatz Schnell 195, Hoch 253 Aufrufe.
+
+## Ideen für viele Dörfer
+
+1. **Grundrisse freigeben.** `floorPlan()` kennt acht Varianten (breiter Westteil, Tür links oder rechts, gespiegelt), `blueprint()` nutzt aber für jedes Haus Variante 0, weil die Wege der Bewohner in `people.js` an diesen Grundriss gebunden sind. Mit Wegen je Variante hat jedes Haus eine eigene Einrichtung.
+2. **Einrichtung nach Beruf und Wohlstand.** Webstuhl, Amboss, Kräuterregal oder Werkbank nach Beruf, Bücher und Wandteppiche nur bei Wohlhabenden, Strohsack statt Bett bei Armen. Die Wirtschaft kennt Beruf und Rücklagen schon.
+3. **Bauweise nach Region.** Weiden und Kosch Fachwerk, Bornland Blockhäuser, Thorwal Langhäuser, Horasreich verputzter Stein mit Ziegeln, Tulamidenlande Lehm. Je Region eine Liste von Modulen, Materialien und Patina-Werten.
+4. **Dorfformen.** Straßendorf, Haufendorf oder Angerdorf je nach Größe und Region. Der Startwert des Orts macht alles wiederholbar.
+5. **Foto-Texturen auch für Putz und Holz.** `clay_plaster` und `rough_wood` liegen schon im Repo. Mit Patina darüber bleibt jedes Haus verschieden.
+
 ## Bedienung
 
-**Tasche (I) → Grafik** wechselt zwischen Automatisch, Hoch und Schnell. Die Wahl gilt für diesen Browser, der Ort lädt danach neu. Automatisch wählt Schnell auf Handys, Tablets und Rechnern mit höchstens vier Kernen. Für Tests geht auch `Aventurien.html?ort=tannhag&grafik=hoch`.
+**Tasche (I) → Grafik** wechselt zwischen Automatisch, Hoch und Schnell. Darüber stehen Datum und Jahreszeit. Die Wahl gilt für diesen Browser, der Ort lädt danach neu. Automatisch wählt Schnell auf Handys, Tablets und Rechnern mit höchstens vier Kernen. Für Tests geht auch `Aventurien.html?ort=tannhag&grafik=hoch`.
 
 ## Empfehlungen für das Hauptspiel
 
@@ -85,10 +108,10 @@ Weitere Werte, jeweils vorher → nachher:
 | Helden-Software-Import | Ja | Yurrgold liegt bereits in der Helden-Software Online. Rück-Export lieber als Änderungsliste (AP, Geld, Ausrüstung) statt verlustfrei ins Original. |
 | Koop-Mehrspieler | Ja, klein | Colyseus für 2 bis 6 Spieler: Positionen, Proben, Chat, Meistermodus. Physik und Zerstörung nicht übers Netz abgleichen, nur Ergebnisse. |
 | Quests aus Weltereignissen | Ja | Die Wirtschaft kennt bereits Überfälle, Lieferungen und Engpässe, daraus lassen sich Aufträge ableiten. |
-| AAA-Grafik wie Witcher 3 | Nein | Lieber durchgehend stilisiert als halb fotorealistisch. Der jetzige Stil trägt. |
+| AAA-Grafik wie Witcher 3 | Nein | Im Browser nicht erreichbar. Stimmiger wird es mit Foto-Texturen für Boden, Putz und Holz und Patina darüber, wie jetzt beim Boden. |
 
 ## Zusammenarbeit mit ChatGPT
 
-- Dieser Zweig ändert `ego/kit.js`, `terrain.js`, `main.js`, `materials.js`, `cast.js`, `world.html` und die Module. Am besten zuerst diesen Zweig übernehmen, dann die nächste Stufe beginnen. Sonst gibt es Konflikte in denselben Dateien.
+- Dieser Zweig ändert `ego/kit.js`, `terrain.js`, `main.js`, `materials.js`, `cast.js`, `world.html`, `studio.mjs` und die Module und bringt `wind.js`, `patina.js`, `witterung.js`, `rauch.js` und `modelle.mjs` neu mit. Am besten zuerst diesen Zweig übernehmen, dann die nächste Stufe beginnen. Sonst gibt es Konflikte in denselben Dateien.
 - Kleine Pakete mit je einer Aufgabe, danach `npm test` und ein Rundgang durch Tannhag.
 - Neue Pflanzen oder Objekte als Instanzen eines gemeinsamen Meshes anlegen, nicht pro Kachel.
