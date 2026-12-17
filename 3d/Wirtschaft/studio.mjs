@@ -18,17 +18,19 @@ const moduleText = async (name, define = {}) =>
       target: 'es2022',
     })
   ).outputFiles[0].text
-export async function makeEconomy(root, inline = false) {
+export async function makeEconomy(root, inline = false, publicAssets = false) {
   const worker = await moduleText('MacroWorker.ts')
   const text = await moduleText('atlas.js', { __AV_WORKER__: JSON.stringify(worker) })
   const fonts = ['cinzel', 'alegreya', 'alegreya-sans']
   let content = read('Atlas.html'),
     visit = read('ego/world.html')
   const sockets = {},
+    anchors = {},
     models = [],
     embedded = {}
   const local = join(here, 'assets/modules')
-  const src = existsSync(join(local, 'Char_Adult.glb')) ? local : join(here, '../assets/modules')
+  const src =
+    !publicAssets && existsSync(join(local, 'Char_Adult.glb')) ? local : join(here, '../assets/modules')
   if (!existsSync(join(src, 'Char_Adult.glb'))) throw Error('Zuerst npm run blender starten.')
   if (!inline) mkdir(join(root, 'assets/modules'), { recursive: true })
   for (const name of readdirSync(src).filter((n) => n.endsWith('.glb'))) {
@@ -39,17 +41,23 @@ export async function makeEconomy(root, inline = false) {
     if (model.images?.length || model.textures?.length || model.buffers.some((b) => b.uri))
       throw Error('Externe Textur ' + name)
     for (const node of model.nodes)
+      if (node.extras?.shard) {
+        const map = (anchors[name.slice(0, -4)] ??= {})
+        map[node.extras.shard] = node.extras.anchor
+      }
+    for (const node of model.nodes)
       if (node.name?.startsWith('SOCKET_')) sockets[name.slice(0, -4)] = node.translation
-    if (!name.startsWith('Char_') && name !== 'FrontDoor.glb') models.push(name.slice(0, -4))
+    if (!name.startsWith('Mount_') && !name.startsWith('Char_') && name !== 'FrontDoor.glb')
+      models.push(name.slice(0, -4))
     if (inline) embedded[name] = glb.toString('base64')
     else if (resolve(path) !== resolve(target)) copyFileSync(path, target)
   }
   // CC0 photo textures of the main game, used by the ground of the visit.
   const pictures = {}
   const textures = ['leafy_grass_diff.jpg', 'forest_ground_04_diff.jpg', 'forest_ground_04_nor_gl.jpg']
-  const shelf = [join(here, 'Texturen'), join(here, '../Texturen')].find((d) =>
-    existsSync(join(d, textures[0])),
-  )
+  const shelf = publicAssets
+    ? join(here, '../Texturen')
+    : [join(here, 'Texturen'), join(here, '../Texturen')].find((d) => existsSync(join(d, textures[0])))
   if (!shelf) throw Error('Texturen fehlen: ' + textures.join(', '))
   if (!inline) mkdir(join(root, 'Texturen'), { recursive: true })
   for (const name of textures) {
@@ -59,10 +67,23 @@ export async function makeEconomy(root, inline = false) {
     else if (resolve(path) !== resolve(target)) copyFileSync(path, target)
   }
   const preload = inline
-    ? 'window.EGO_MODULES=' + JSON.stringify({ models: embedded }) + ';window.EGO_TEXTURES=' + JSON.stringify(pictures) + ';'
+    ? 'window.EGO_MODULES=' +
+      JSON.stringify({ models: embedded }) +
+      ';window.EGO_TEXTURES=' +
+      JSON.stringify(pictures) +
+      ';'
     : ''
   const game =
-    preload + (await moduleText('ego/main.js', { __KIT__: JSON.stringify({ sockets, models }) }))
+    preload +
+    (await moduleText('ego/main.js', {
+      __KIT__: JSON.stringify({ sockets, models, anchors }),
+      __HAVOK__: JSON.stringify(
+        file(new URL(import.meta.resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm'))).toString(
+          'base64',
+        ),
+      ),
+      'import.meta.url': '"file:///HavokPhysics.js"',
+    }))
   for (const [i, tag] of ['CINZEL', 'SERIF', 'SANS'].entries()) {
     const family = fonts[i],
       path = import.meta.resolve(
@@ -78,9 +99,15 @@ export async function makeEconomy(root, inline = false) {
     )
   }
   content = content.replace('/*ATLAS*/', () => text.replaceAll('</script', '<\\/script'))
-  const licenses = ['@babylonjs/core/license.md', ...fonts.map((f) => '@fontsource/' + f + '/LICENSE')]
+  const licenses = [
+    '@babylonjs/core/license.md',
+    '@babylonjs/havok/LICENSE',
+    ...fonts.map((f) => '@fontsource/' + f + '/LICENSE'),
+  ]
     .map((path) => {
       const dir = path.split('/').slice(0, -1).join('/')
+      if (dir === '@babylonjs/havok')
+        return file(new URL('../../LICENSE', import.meta.resolve(dir)), 'utf8')
       const pkg = fileURLToPath(import.meta.resolve(dir + '/package.json'))
       return file(join(pkg, '..', path.split('/').at(-1)), 'utf8')
     })

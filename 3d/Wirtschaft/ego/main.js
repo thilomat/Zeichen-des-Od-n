@@ -1,3 +1,5 @@
+import { DestructionEngine } from './DestructionEngine.js'
+import { ClimateAndHazardEngine } from './ClimateAndHazardEngine.js'
 import {
   Engine,
   Scene,
@@ -12,6 +14,7 @@ import {
   walker,
   atmosphere,
 } from './kit.js'
+import { connect } from './held.js'
 import { Households, relative } from './people.js'
 import { citizens } from './cast.js'
 import { arrivals } from './freight.js'
@@ -120,6 +123,9 @@ function audio() {
       muted = !muted
       return muted
     },
+    get context() {
+      return ctx
+    },
     get muted() {
       return muted
     },
@@ -199,7 +205,10 @@ async function start() {
     (f) => {
       $('progress').value = 5 + 64 * f
       $('#loading').textContent =
-        (style.plan === 'kate' ? 'Blockhäuser' : 'Fachwerk') + ' und Einrichtung · ' + Math.round(100 * f) + ' %'
+        (style.plan === 'kate' ? 'Blockhäuser' : 'Fachwerk') +
+        ' und Einrichtung · ' +
+        Math.round(100 * f) +
+        ' %'
     },
     climate,
   )
@@ -207,7 +216,7 @@ async function start() {
   const blocks = stream(scene, kit, light, people, opened)
   const land = landscape(scene, surfaces, light, kit, state, people, fast, climate, style)
   const smoke = chimneySmoke(scene, people, kit, climate, fast)
-  const move = walker(scene, camera, blocks.local, land.relief, land.limit)
+  const move = walker(scene, camera, blocks.local, land.walkHeight, land.limit)
   const freight = arrivals(scene, kit, light, land.relief)
   const sound = audio()
   $('progress').value = 73
@@ -237,23 +246,41 @@ async function start() {
     const p = actor.person
     $('#action span').textContent = p
       ? p.name + (p.trade && p.clip === 'Work' ? ' · Handeln' : ' ansprechen')
-      : actor.kind === 'DoorLeaf'
-        ? actor.to
-          ? 'Tür schließen'
-          : 'Tür öffnen'
-        : actor.kind === 'Fracht'
-          ? actor.title
-          : actor.lid
-            ? 'Truhe öffnen'
-            : 'Münzbeutel nehmen'
+      : actor.kind === 'Pferd'
+        ? 'Falk · Aufsteigen'
+        : actor.kind === 'Wegelagerer'
+          ? 'Wegelagerer · Überreden'
+          : actor.kind === 'Fechtplatz'
+            ? 'Waffenmeister · Üben'
+            : actor.kind === 'DoorLeaf'
+              ? actor.to
+                ? 'Tür schließen'
+                : 'Tür öffnen'
+              : actor.kind === 'Fracht'
+                ? actor.title
+                : actor.lid
+                  ? 'Truhe öffnen'
+                  : 'Münzbeutel nehmen'
   }
   function scan() {
-    const hit = scene.pickWithRay(
-      camera.getForwardRay(3.35),
-      (m) => m.isEnabled() && !!m.metadata?.ray,
-      false,
-    )
-    aim(hit?.pickedMesh?.metadata?.target)
+    const ray = camera.getForwardRay(3.35)
+    if (document.body.classList.contains('follow')) {
+      ray.origin.copyFrom(move.pos)
+      ray.origin.y += actions.duck ? 1.08 : 1.603
+      ray.direction.set(
+        sin(move.yaw) * Math.cos(move.pitch),
+        sin(move.pitch),
+        -Math.cos(move.yaw) * Math.cos(move.pitch),
+      )
+    }
+    const hit = scene.pickWithRay(ray, (m) => m.isEnabled() && !!m.metadata?.ray, false)
+    let candidate = hit?.pickedMesh?.metadata?.target
+    if (actions.bout > 0 && candidate?.kind === 'Fechtplatz') candidate = null
+    aim(actions.mounted ? null : candidate)
+    if (actions.mounted && dialog.hidden && matchMedia('(pointer:coarse)').matches) {
+      $('#action').hidden = false
+      $('#action span').textContent = 'Falk · Absteigen'
+    }
   }
   const hud = {
     clock: $('#clock span'),
@@ -271,6 +298,7 @@ async function start() {
     day = data.day
     if (changed) climate.day(day + offset)
     hero = data.hero
+    if (data.hazards) state.hazards = data.hazards
     if (data.state) {
       state = data.state
       for (const id of state.opened) opened.add(id)
@@ -309,11 +337,14 @@ async function start() {
     return done
   }
   const close = () => {
+    if (actions.testing) return
+    dialog.classList.remove('paper')
     dialog.hidden = true
     move.stop()
     canvas.focus()
   }
   function show(html) {
+    dialog.classList.remove('paper')
     document.exitPointerLock?.()
     $('#content').onclick = null
     move.stop()
@@ -356,6 +387,12 @@ async function start() {
         (level === 'auto' ? ' (' + (fast ? 'schnell' : 'hoch') + ')' : '') +
         '</button></div>',
     )
+    if (actions.mounted) {
+      const bag = document.createElement('button')
+      bag.textContent = 'Satteltaschen'
+      bag.onclick = role.bags
+      $('#content').prepend(bag)
+    }
     $('#mute').onclick = () => {
       sound.toggle()
       inventory()
@@ -463,15 +500,23 @@ async function start() {
         p.name +
         '</h2><p>Je Einheit in Kreuzern · Bestand in ' +
         site.name +
-        '</p>' +
+        '</p><div id="shopTools" class="belt"></div>' +
         offer
           .map((g) => {
-            const price = Math.max(1, Math.round(state.prices[g])),
+            const { price, info } = role.quote(p, g),
               bid = Math.max(1, floor(state.prices[g] * 0.68)),
               q = floor(state.stock[g]),
-              owned = hero.cargo[g] || 0
+              owned = (hero.cargo[g] || 0) - role.reserved(g)
             return row(
-              GOODS[g][0] + '<small>' + fmt(q) + ' ' + GOODS[g][1] + ' · dabei ' + owned + '</small>',
+              GOODS[g][0] +
+                '<small>' +
+                fmt(q) +
+                ' ' +
+                GOODS[g][1] +
+                ' · dabei ' +
+                owned +
+                info +
+                '</small>',
               '<button data-buy="' +
                 g +
                 '" ' +
@@ -491,51 +536,91 @@ async function start() {
     )
     $('#content').onclick = async (e) => {
       const { buy, sell } = e.target.dataset
-      if (!(buy || sell) || busy) return
+      if (!(buy || sell) || busy || actions.testing) return
       busy = true
       try {
-        await transact(buy ? 'buy' : 'sell', { person: p.id, good: buy || sell })
+        await transact(buy ? 'buy' : 'sell', {
+          person: p.id,
+          good: buy || sell,
+          edition: role.rules.edition,
+          wet: actions.wet,
+          discount: role.quote(p, buy || sell).discount,
+        })
         if (!dialog.hidden && $('#content').querySelector('[data-buy]')) trade(p)
       } finally {
         busy = false
       }
     }
+    role.shop(p)
   }
   let sayTimer
   function talk(p) {
-    const phrase =
-      p.clip === 'Sleep'
-        ? 'Zzz …'
-        : p.clip === 'Sit'
-          ? 'Setz dich zu uns, solange die Suppe heiß ist.'
-          : p.child
-            ? p.friends.length
-              ? 'Ich spiele mit ' +
-                p.friends[0].name +
-                '. ' +
-                (p.group.it === p ? 'Jetzt bin ich dran!' : 'Wir spielen Fangen.')
-              : 'Ich sammle bunte Steine am Weg.'
-            : p.clip === 'Walk'
-              ? 'Ich bin unterwegs. Wir reden später.'
-              : p.clip === 'Work'
-                ? {
-                    herb: 'Ich binde die Minze, bevor die Sonne ihr den Duft nimmt.',
-                    join: 'Der Stuhl hier ist aus einem Ast der alten Eiche.',
-                    field: 'Der Wind steht gut für die Ernte.',
-                    herder: 'Das Gatter muss nachher wieder zu sein.',
-                  }[p.job] || 'Meine Schicht endet um ' + p.profession.end + ' Uhr.'
-                : 'Sei gegrüßt in ' + site.name + '!'
+    const phrase = p.bucket
+      ? 'Feuer! Hilf uns am Brunnen!'
+      : p.activity === 'Wiederaufbau'
+        ? 'Ich muss das hier erst wieder aufbauen.'
+        : p.activity === 'Arbeit ruht'
+          ? 'Ich kann gerade nicht arbeiten.'
+          : p.activity?.includes('Hochwasser')
+            ? 'Ins Trockene, schnell!'
+            : p.clip === 'Sleep'
+              ? 'Zzz …'
+              : p.clip === 'Sit'
+                ? 'Setz dich zu uns, solange die Suppe heiß ist.'
+                : p.child
+                  ? p.friends.length
+                    ? 'Ich spiele mit ' +
+                      p.friends[0].name +
+                      '. ' +
+                      (p.group.it === p ? 'Jetzt bin ich dran!' : 'Wir spielen Fangen.')
+                    : 'Ich sammle bunte Steine am Weg.'
+                  : p.clip === 'Walk'
+                    ? 'Ich bin unterwegs. Wir reden später.'
+                    : p.clip === 'Work'
+                      ? {
+                          herb: 'Ich binde die Minze, bevor die Sonne ihr den Duft nimmt.',
+                          join: 'Der Stuhl hier ist aus einem Ast der alten Eiche.',
+                          field: 'Der Wind steht gut für die Ernte.',
+                          herder: 'Das Gatter muss nachher wieder zu sein.',
+                        }[p.job] || 'Meine Schicht endet um ' + p.profession.end + ' Uhr.'
+                      : 'Sei gegrüßt in ' + site.name + '!'
     $('#say').textContent = p.name + ' · ' + phrase
     $('#say').hidden = false
     clearTimeout(sayTimer)
     sayTimer = setTimeout(() => ($('#say').hidden = true), 4500)
   }
   async function use() {
-    if (!dialog.hidden || busy || closing) return
+    if (
+      !dialog.hidden ||
+      busy ||
+      closing ||
+      actions.busy ||
+      actions.testing ||
+      actions.down ||
+      actions.climbing
+    )
+      return
+    if (actions.mounted) {
+      actions.toggleRide()
+      return
+    }
     scan()
     const a = target
     if (!a) {
       toast('Blicke auf eine Person, eine Tür oder eine Truhe.')
+      return
+    }
+    if (a.kind === 'Pferd') {
+      actions.toggleRide()
+      return
+    }
+    if (a.kind === 'Wegelagerer') {
+      await actions.persuade()
+      return
+    }
+    if (a.kind === 'Fechtplatz') {
+      toast('Übung · H wechselt die Waffe · links angreifen · rechts parieren · G ringen · F zaubern')
+      actions.third = true
       return
     }
     if (a.person?.delivery) {
@@ -544,6 +629,7 @@ async function start() {
     }
     if (a.person) {
       if (a.person.trade && a.person.clip === 'Work') trade(a.person)
+      else if (a.person.job && !a.person.child && a.person.clip !== 'Sleep') role.lessons(a.person)
       else talk(a.person)
       return
     }
@@ -559,6 +645,7 @@ async function start() {
     }
     busy = true
     try {
+      if (a.lid && !(await actions.test('Schlösserknacken')).success) return
       const reply = await transact('loot', { person: a.owner.id, box: a.boxType })
       if (!reply.receipt) return
       aim(null)
@@ -570,11 +657,110 @@ async function start() {
       busy = false
     }
   }
+  const role = await connect(
+    {
+      scene,
+      camera,
+      move,
+      shadow: light.shadow,
+      finish: surfaces.apply,
+      weather: climate.state,
+      relief: land.relief,
+      guards: () => people.near,
+      message: toast,
+    },
+    { read: () => ({ hero, state, day }), show, close, transact, offset, trade, inventory, talk },
+  )
+  const { actions } = role
+  const destruction = await DestructionEngine.create({
+    scene,
+    camera,
+    move,
+    land,
+    light,
+    kit,
+    people,
+    blocks,
+    cast,
+    freight,
+    sound,
+    climate,
+    actions,
+    style,
+    fast,
+    forced: forcedWeather(),
+    read: () => ({ hero, state, day }),
+    transact,
+    message: toast,
+  })
+  const hazards = new ClimateAndHazardEngine(destruction)
+  const forecastButton = $('#forecast')
+  const modes = {
+    auto: 'Kalender',
+    sun: 'Sonne',
+    rain: 'Regen',
+    storm: 'Gewitter',
+    winter: 'Firun',
+    thaw: 'Tauwetter',
+    harvest: 'Travia',
+    flood: 'Sturmflut',
+  }
+  function weatherPanel() {
+    if (!dialog.hidden || closing || actions.testing) return
+    const a = state.hazards,
+      c = calendar(day + offset)
+    show(
+      '<span class="over">' +
+        site.name +
+        ' · ' +
+        c.tag +
+        '. ' +
+        c.monat +
+        '</span><h2>Wetter &amp; Ortslage</h2>' +
+        row(
+          'Brände / zerstörte Teile',
+          a.damage.filter((v) => v.fire).length + ' / ' + a.damage.filter((v) => !v.hp).length,
+        ) +
+        row('Weizen / Gerste', fmt(state.stock.wheat) + ' / ' + fmt(state.stock.barley) + ' kg') +
+        row('Hochwasserschäden', fmt(a.lost) + ' kg') +
+        row('Offenes Bußgeld', fmt(a.fine) + ' K') +
+        '<p>Wetter für diesen Ort wählen. Schäden und Kosten bleiben auch nach der Rückkehr zum Kalender bestehen.</p>' +
+        '<div class="events">' +
+        Object.entries(modes)
+          .map(
+            ([m, title]) =>
+              '<button data-mode="' +
+              m +
+              '" class="' +
+              (a.mode === m ? 'primary' : '') +
+              '">' +
+              title +
+              '</button>',
+          )
+          .join('') +
+        '</div>' +
+        '<p>Mit der Maus zielen. Am Brunnen Wasser holen und am Brand löschen.</p><div class="events">' +
+        '<button data-do="axe">X · Axt</button><button data-do="fire">B · Anzünden</button><button data-do="water">N · ' +
+        (hazards.full ? 'Löschen' : 'Wasser holen') +
+        '</button></div>',
+    )
+    $('#content').onclick = (e) => {
+      const { mode, do: op } = e.target.dataset
+      if (!mode && !op) return
+      close()
+      if (mode) destruction.post({ op: 'weather', mode })
+      if (op === 'water') hazards.water()
+      if (op === 'axe' || op === 'fire') destruction.attack(op === 'fire', true)
+    }
+  }
+  forecastButton.onclick = weatherPanel
   $('#atlas').onclick = async () => {
-    if (closing) return
+    if (closing || actions.testing || actions.busy) return
+    role.save()
     closing = true
     move.stop()
     try {
+      await destruction.drain()
       await transact('clock')
       leave()
     } catch (e) {
@@ -582,17 +768,35 @@ async function start() {
       toast(e.message)
     }
   }
+  $('#touchActions').onclick = (e) => {
+    const op = e.target.dataset.key
+    if (!op || !dialog.hidden || actions.testing) return
+    if (op === 'attack' && destruction.attack()) return
+    if (op === 'attack' || op === 'block' || op === 'strong')
+      actions.attack(op === 'strong', op === 'block')
+    else if (op === 'sneak') actions.touchSneak = !actions.touchSneak
+    else actions.key(op).catch((e) => toast(e.message))
+  }
   $('#action').onclick = $('#tap').onclick = use
   $('#bag').onclick = inventory
   $('#clock').onclick = hours
   addEventListener('keydown', (e) => {
-    if (e.repeat || !veil.hidden) return
+    if (e.code === 'Space' || e.code.startsWith('Control')) e.preventDefault()
+    if (e.repeat || !veil.hidden || actions.testing) return
     if (e.code === 'Escape') {
       if (!dialog.hidden) close()
+      else role.options()
       return
     }
     if (!dialog.hidden) return
-    if (e.code === 'KeyE') use()
+    if (e.code === 'KeyM') weatherPanel()
+    else if (e.code === 'KeyB' || e.code === 'KeyX') destruction.attack(e.code === 'KeyB', true)
+    else if (e.code === 'KeyN') hazards.water()
+    else if (e.code === 'KeyC') role.sheet()
+    else if (e.code === 'KeyP' && !actions.busy) role.pick(target).catch((e) => toast(e.message))
+    else if (['KeyH', 'KeyJ', 'KeyG', 'KeyK', 'KeyV', 'KeyF', 'Space'].includes(e.code))
+      actions.key(e.code).catch((e) => toast(e.message))
+    else if (e.code === 'KeyE') use()
     else if (e.code === 'KeyT') hours()
     else if (e.code === 'KeyI') inventory()
     else key.add(e.code)
@@ -601,7 +805,14 @@ async function start() {
   addEventListener('blur', move.stop)
   addEventListener('pointerdown', sound.enable, true)
   let startX, startY, drag
+  canvas.oncontextmenu = (e) => e.preventDefault()
   canvas.onpointerdown = (e) => {
+    if (actions.testing || !dialog.hidden) return
+    if (e.pointerType === 'mouse' && (document.pointerLockElement === canvas || e.button === 2)) {
+      if (!e.shiftKey && e.button === 0 && destruction.attack()) return
+      actions.attack(e.shiftKey, e.button === 2)
+      return
+    }
     canvas.focus()
     drag = e.pointerId
     startX = e.clientX
@@ -647,11 +858,15 @@ async function start() {
   let lastScan = -1
   function tick(dt) {
     seconds += dt
-    if (dialog.hidden && !busy && !closing && !waiting) {
+    const active = dialog.hidden && !closing && !actions.testing
+    const canMove =
+      destruction.hitstop <= 0 && active && !busy && !closing && !waiting && !actions.testing
+    if (canMove) {
       elapsed += dt * speed
       if (elapsed >= 5 || hero.minute + elapsed >= 1440) transact('clock').catch(() => {})
-      move.step(dt, sound.step)
     }
+    if (seconds > 14) $('#startRules').hidden = true
+    actions.update(dialog.hidden && !actions.testing ? dt : 0, sound.step, canMove)
     const t = now(),
       x = move.pos.x,
       n = -move.pos.z
@@ -661,6 +876,7 @@ async function start() {
       floorUp = move.pos.y > 1.61
     const r = house && relative(house, x, n)
     climate.time(night, t, seconds)
+    hazards.weather(active ? dt : 0, day + offset)
     land.stream(x, n)
     land.update(night, t, seconds)
     smoke.update(seconds, t, x, n, night, reset)
@@ -668,8 +884,24 @@ async function start() {
     reset = false
 
     blocks.animate(dt, night, house)
-    freight.run(state, t, x, n)
+    freight.run(state, t, x, n, climate.state)
+    destruction.tick(active ? dt : 0)
+    hazards.tick(active ? dt : 0, t)
+    const w = climate.state
+    text(
+      forecastButton,
+      (w.level > 0.08
+        ? 'Hochwasser'
+        : w.frozen
+          ? 'Frost'
+          : w.storm
+            ? 'Gewitter'
+            : hazards.conditions.rain
+              ? 'Regen'
+              : 'Wetter') + (hazards.active.length ? ' · 🔥 ' + hazards.active.length : ''),
+    )
     cast.update(x, n, house, freight.pool)
+    hazards.people.dress()
     light.illuminate(seconds, blocks.lamps, move.pos, night, t, !!house)
     // The view ray needs no 60 Hz. Twelve checks per second feel the same.
     if (dialog.hidden && (seconds - lastScan > 0.083 || !dt)) {
@@ -706,14 +938,19 @@ async function start() {
               : 'Haus von ' + house.people[0].name
     } else if (parcel || rural) {
       area = 'Umland'
-      room = parcel ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha' : 'Feldweg'
+      room = parcel
+        ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha'
+        : 'Feldweg'
     } else {
       area = site.name
       room = hypot(x, n) < 12 ? 'Marktplatz' : abs(x) < 2 ? 'Handelsweg' : 'Gassen'
     }
     text(hud.area, area)
     text(hud.room, room)
-    text(hud.rose, ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8])
+    text(
+      hud.rose,
+      ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8],
+    )
   }
   $('progress').value = 87
   $('#loading').textContent = 'Licht, Vegetation und Gassen'
@@ -728,6 +965,10 @@ async function start() {
     new URLSearchParams(parent.location.search).has('pruefung')
   )
     window.pruefung = {
+      destruction,
+      hazards,
+      role,
+      actions,
       engine,
       scene,
       light,

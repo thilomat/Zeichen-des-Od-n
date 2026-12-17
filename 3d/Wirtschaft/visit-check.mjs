@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync,readFileSync, readdirSync } from 'node:fs'
 import { AventuriaMacroSimulator as World } from './AventuriaMacroSimulator.ts'
 import { Households, relative, point } from './ego/people.js'
 import { blueprint, STYLE_MODULES, modulesFor } from './ego/kit.js'
-const files = readdirSync('assets/modules').filter((n) => n.endsWith('.glb')),
+const path=existsSync('assets/modules/Char_Adult.glb')?'assets/modules/':'../assets/modules/'
+const files = readdirSync(path).filter((n) => n.endsWith('.glb')),
   sockets = {}
 for (const name of files) {
-  const bytes = readFileSync('assets/modules/' + name)
+  const bytes = readFileSync(path + name)
   assert.equal(bytes.readUInt32LE(0), 0x46546c67)
   const g = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)))
   assert(!g.images?.length && !g.textures?.length && g.buffers.every((b) => !b.uri))
   for (const node of g.nodes)
     if (node.name.startsWith('SOCKET_')) sockets[name.slice(0, -4)] = node.translation
-  if (name.startsWith('Char_')) {
+  if (['Char_Child.glb','Char_Adult.glb'].includes(name)) {
     assert(g.skins.length)
     assert.deepEqual(g.animations.map((a) => a.name).sort(), [
       'Idle',

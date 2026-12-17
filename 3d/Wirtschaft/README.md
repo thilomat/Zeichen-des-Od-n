@@ -11,7 +11,7 @@
 | WASD oder Pfeiltasten | Gehen |
 | Umschalt | Schneller laufen |
 | Klick ins Bild und Mausbewegung | Blick drehen |
-| Esc | Maus freigeben oder Menü schließen |
+| Esc | Maus freigeben oder Menü öffnen und schließen |
 | E | Tür, Truhe, Münzbeutel, Gespräch, Marktstand oder Frachtbrief |
 | I oder Tasche | Geld, Waren, Ortsbuch, Schrittgeräusche und Grafikstufe |
 | T oder Uhr | Warten oder Zeitfluss ändern |
@@ -25,18 +25,86 @@
 4. Über **Abendessen** gelangst du zur Tischrunde. Um 21:44 Uhr kannst du die Familie auf dem Weg nach oben begleiten. Ab 22 Uhr schlafen die Bewohner. Bei einem Sprung zu einer früheren Uhrzeit wird bis zum nächsten Tag gewartet.
 5. Die Felder liegen östlich und westlich des Orts. Folge der Marktstraße bis zum Weidezaun und biege nach Süden ab. Das Ortsbuch zeigt den Kassenstand und die Zahl der Lieferungen.
 
+## Unwetter und Zerstörung
+
+**M** öffnet die Ortslage. Auf dem Touchscreen hat die Schaltfläche links oben denselben Zweck. Sie zeigt je nach Lage „Wetter“, „Regen“, „Gewitter“, „Frost“ oder „Hochwasser“. Ein ausgewähltes Wetter gilt für diesen Ort, bis du wieder **Kalender** wählst. Die Szenarien wirken sich auf den Spielstand aus. Schalte im Winter auf Tauwetter, um den Pegel ansteigen zu sehen.
+
+| Eingabe | Aktion |
+|---|---|
+| Linksklick nach Mausklick ins Bild | Axtschlag auf anvisierte Bauteile in bis zu 3 m Entfernung. Im Duell hat der Gegner Vorrang. |
+| X | Gezielt die Axt benutzen |
+| B | Brennbares Ziel in bis zu 4,6 m Entfernung anzünden |
+| N | Am Brunnen links vom Markt einen Eimer füllen, im Umkreis eines Feuers löschen. Bei zerstörtem Brunnen hilft der Bach westlich des Marktes. |
+| M | Wetter, Brände, Schäden, Vorräte und Bußgeld anzeigen. Die drei Aktionen sind hier auch antippbar. |
+
+**Proberunde in Tannhag.** Mit X den Webstuhl zweimal treffen. Die Weberin setzt aus. Die Wache verfolgt den Spieler und zieht für den ersten Treffer 12 und für die Zerstörung weitere 52 Kreuzer ein. Jorun läuft zum Webstuhl. Nach fünf Sekunden Arbeit erhält die Schreinerei 18 Kreuzer aus der Ortskasse und verbraucht 1,5 Einheiten Holz. Reicht der Vorrat nicht, wird der Auftrag erneut versucht. Für Stein wird zuerst ein Maurer gesucht. Ohne Spezialisten helfen Holzfäller, Schmiede oder Tagelöhner.
+
+**Simulation.** Der Wirtschaftskern folgt dem Kalender mit zwölf Monaten und den fünf Namenlosen Tagen. Die Travia-Ernte füllt den Getreidevorrat. Im Winter ruhen die Pflanzenberufe und knappe Lebensmittel verteuern sich. Hochwasser kostet pro Flut bis zu drei Tagesrationen oder 22 Prozent der Weizen-, Gersten- und Heuvorräte. Neue Straßenlieferungen erhalten zwei Tage Umweg. Die sichtbaren Karren und Schlitten zeigen bereits gebuchte Lieferungen. Eine zerstörte Fuhre storniert diese Buchung nicht.
+
+**Reichweite.** Die begehbaren Orte der Kampagne und des eigenständigen Atlas teilen dieselben Module. Die Kampagne schreibt Ereignisse ins Wirtschaftsbuch. Im eigenständigen Atlas gilt die laufende Sitzung. Im Ortsbesuch bewegen sich Helfer und Trümmer in Echtzeit. Entfernte Brände ruhen beim Entladen der zugehörigen Objekte. Lokale Wege der Einsatzkräfte sind vereinfacht, bei Hochwasser folgen die Bewohner der Treppe oder suchen die erhöhte Schlafplattform der Kate auf. Die Flut verwendet einen Wasserstand mit Geländeverschnitt. Die Statik ordnet Lasten einzelnen Wandfeldern zu, beim Ausfall zweier tragender Felder bricht das Obergeschoss ein. Terrain, Figuren, Fernkulissen und reine Ziervegetation bleiben intakt.
+
+**Physik und Export.** [Fraktur.py](Fraktur.py) schneidet die Geometrie in Blender vor dem Export. Jedes der 74 zerstörbaren Module enthält sechs oder acht verborgene Bruchstücke mit eigenen Ankern, Schnittflächen und Kanten. Die neuen Module liegen bei den übrigen GLBs in `assets/modules`. Babylon erzeugt höchstens 48 gleichzeitige Havok-Körper mit vereinfachten Kollisionsboxen. Geländedreiecke und nahe Hindernisse bilden die Kontaktflächen. Nach 3,4 bis 4,4 Sekunden werden die Körper freigegeben. Die W20 verwenden ein separates Havok-Spielfeld mit konvexen Hüllen. Der Build bettet die gemeinsame WebAssembly-Laufzeit in Siedlung.html ein.
+
+| Quelltext | Aufgabe |
+|---|---|
+| [Hazards.ts](Hazards.ts), [AventuriaMacroSimulator.ts](AventuriaMacroSimulator.ts), [MacroWorker.ts](MacroWorker.ts) | Materialwerte, Prognose, Arbeitsausfälle, Reparaturen und gespeicherte Buchungen |
+| [DestructionEngine.js](ego/DestructionEngine.js), [structure.js](ego/structure.js) | Treffer, Havok-Impulse, tragende Wände und Kollisionslücken |
+| [ClimateAndHazardEngine.js](ego/ClimateAndHazardEngine.js), [HazardEffects.js](ego/HazardEffects.js) | Pegel, Eis, Brände, Niederschlag, Blitze, Partikel und Donner |
+| [VillageResponse.js](ego/VillageResponse.js) | Wache, Wiederaufbau, Winterkleidung, Flucht und Löschwasser |
+| [hazard-check.mjs](hazard-check.mjs), [browser-check.py](browser-check.py) | GLB-Prüfung, Bilanz, Wiederherstellung und Spielabläufe |
+
+## Helden, Würfel und Begegnungen
+
+Wähle beim Ortsbeginn oben rechts DSA 4.1 oder DSA 5. Der erste Besuch beginnt mit 4.1. Später öffnet **Esc** oder **Menü** die Regelwahl. Bei aktiver Mausbindung gibt der Browser mit dem ersten Esc eventuell nur den Mauszeiger frei. **C** oder ein Klick auf die Vitalwerte öffnet den Heldenbogen. Dort lassen sich Rüstung, AT/PA-Verteilung, Manöver, Ansage und Zauber wählen.
+
+| Eingabe | Aktion |
+|---|---|
+| V | Zwischen Ego- und Verfolgerkamera wechseln |
+| Strg halten, P | Schleichen, bei einem Erwachsenen in Reichweite einen Taschendiebstahl versuchen |
+| J, Leertaste | Springen, am Boden ausweichen oder im Sattel springen |
+| K | Direkt vor einer Außenwand zur Dachkante klettern |
+| Linksklick, Umschalt + Linksklick | Nach dem Binden der Maus angreifen oder das gewählte Manöver ausführen |
+| Rechtsklick, H, G | Parieren, zwischen Schwert und Fäusten wechseln, in Griffweite ringen |
+| F | Den im Bogen gewählten Zauber wirken |
+| E am Pferd, I im Sattel | Aufsteigen oder absteigen, Satteltaschen im Gepäck öffnen |
+
+**Erster Rundgang.** Am Stand vor dir kannst du um den Preis feilschen oder Unterricht kaufen. Stelle dich westlich des Marktplatzes vor den Waffenmeister. Wähle H und nähere dich auf etwa einen Meter für ein Handgemenge. Nordwestlich steht das Pferd Falk. Reite die Nordstraße entlang. Nach rund 36 Metern stellt sich ein Wegelagerer in den Weg. Steige ab, sprich ihn mit E an oder kämpfe. Ein Erfolg bringt pro Ort und Spieltag einmal 8 AP.
+
+**Proben.** Bei der 4.1-Probe verändert die Erschwernis den Punktevorrat. Ein negativer Rest senkt alle drei Zielwerte. In der 5er-Probe sinkt jeder Zielwert um die Erschwernis. Übrige Punkte ergeben QS 1 bis 6. Die drei Körper der W20-Szene haben je zwölf Ecken und zwanzig Dreiecke. Havok bewegt sie in getrennten Bahnen. Die oberste Flächennormale bestimmt die Zahl. Die Beschriftung und die Probe benutzen dieselbe Zuordnung. AT und PA laufen als einzelne W20-Proben mit Bestätigungswurf. Die Wachen vergleichen Verbergen mit Sinnesschärfe im Hintergrund.
+
+**Geld und Fortschritt.** Tagesproben der örtlichen Handwerker beeinflussen die Kaufpreise ihrer Waren. Sie hängen von Person, Spieltag, Regelwerk und Nässe ab. Der Worker berechnet den Kaufpreis erneut und bucht Unterricht und Heilung im Haushalt der Lehrperson. Unterricht kostet AP und vier Kreuzer je Punkt des Zielwerts. Eine Behandlung kostet 45 Kreuzer. In Tannhag hilft auch die örtliche Kräuterkundige. Die Satteltaschen reservieren bis zu 16 Einheiten der vorhandenen Ladung. Hole sie vor dem Verkauf zurück.
+
+**Umfang.** Der Ortsbesuch nutzt eine Spieladaption ausgewählter Regeln. Die Eigenschaftstrios, Kampfzeiten, vereinfachten Gegnerwerte, Regeneration, Zauberkosten, Lerneffekte und Aufschläge sind für Echtzeitspiel ausgelegt. Die Steigerungstabelle A–H endet beim Zielwert 18. DSA 5 nutzt die Faktoren A–D. Beide Modi teilen sich einen örtlichen Heldenbogen und denselben AP-Vorrat. Die Animationen sind prozedural erzeugte Skelettclips. Auch der Fall bei null LeP ist ein Clip. Der Kampf findet am Übungsplatz und auf der Nordstraße statt. Die bisherige Kampagne, das Kartenspiel und die Webergasse behalten ihre eigenen Kampfregeln.
+
+Der Browser speichert Bogen, Satteltaschen und abgeschlossene Begegnungen pro Modus unter `aventurien.held.v1.atlas` oder `aventurien.held.v1.kampagne`. Der Bogen bleibt beim Neustart der Wirtschaft erhalten. Er ist unabhängig von der bisherigen Kampagnenfigur. Uhr, Geld, Handelswaren und das Wirtschaftsjournal werden beim Aufruf aus der Kampagne weiter über die bestehende Verbindung übertragen. Bei gesperrtem Browserspeicher gilt der Bogen nur für den laufenden Besuch.
+
+### Quellcode und Tests
+
+| Datei | Aufgabe |
+|---|---|
+| [Helden.py](Helden.py) und [Siedlung.py](Siedlung.py) | Gemeinsames humanoides Rig, 30 Heldenclips, Pferd mit fünf Clips und Sattelanker |
+| [DSARulesEngine.ts](DSARulesEngine.ts) | Proben, Kampfwerte, Wunden, Zustände, Steigerung und Handwerksqualität |
+| [W20.ts](W20.ts) und [W20Overlay.ts](ego/W20Overlay.ts) | Starrkörper, nummerierte Flächen und eingeblendetes Würfelbrett |
+| [ActorRig.ts](ego/ActorRig.ts) und [DSAActionController.ts](ego/DSAActionController.ts) | Animationsgruppen für Beine und Oberkörper, Bewegung und Aktionen |
+| [held.js](ego/held.js) | Bogen, Gespräche, Unterricht, Handel und Satteltaschen |
+
+`npm run helden` exportiert nur die beiden neuen Figuren ins lokale Modulverzeichnis. Im Git-Checkout zuerst mit `npm run build` die übrigen Modelle kopieren. Für die Veröffentlichung die beiden neuen GLBs nach `../assets/modules` übernehmen. `npm run release` baut Karte und Ortsbesuch aus den öffentlichen Modulen im Elternordner und ersetzt gezielt den eingebetteten Wirtschafts-Worker der Kampagne. Dieser letzte Befehl ist nur für den vollständigen Git-Checkout gedacht.
+
+`npm test` prüft TypeScript, Proben, AP-Kosten, Physik, GLB-Clips, Jahresabläufe, Wirtschaft und Ortspläne. Für den optionalen Browsertest mit Python, Playwright und Chromium zuerst `npm run build` ausführen und in diesem Ordner `python3 -m http.server 3123 --bind 127.0.0.1` starten. Ein zweites Terminal führt `python3 browser-check.py` aus. Der Test würfelt zunächst physikalisch, erzwingt danach gezielt Sonderfälle und prüft beide Bauweisen einschließlich Winterwetter.
+
 ## Teil 1 – Blender 4.x
 
-Das ZIP enthält alle 74 bereits exportierten Module, davon 27 für die bornländische Kate. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
+Das ZIP enthält alle 81 bereits exportierten Module, davon 27 für die bornländische Kate. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P Siedlung.py
 blender -b --factory-startup --python-exit-code 1 -P Bauweisen.py
+blender -b --factory-startup --python-exit-code 1 -P Helden.py
 ```
 
 `Bauweisen.py` baut die Module der regionalen Bauweisen, zuerst die bornländische Kate, und läuft auch mit dem Python-Modul `bpy` als `python3 Bauweisen.py`. `npm run bauweisen` erzeugt und packt nur diese, `python3 Bauweisen.py -- KateRoofThatch` ein einzelnes Modul. Welche Region wie baut, steht in `ego/bauweisen.json` und `../BAUWEISEN.md`.
 
-Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Danach packt `npm run modelle` die Dateien mit EXT_meshopt_compression, aus 18,6 MB werden 7,8 MB. `npm run blender` erledigt alles nacheinander. Positionen werden dabei nicht quantisiert, Knoten, Drehpunkte und Anker bleiben unverändert. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Charaktere ein Skelett und sechs Animationsgruppen.
+Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Danach packt `npm run modelle` die Dateien mit EXT_meshopt_compression, einschließlich der beiden neuen Figuren. `npm run blender` erledigt alles nacheinander. Positionen werden dabei nicht quantisiert, Knoten, Drehpunkte und Anker bleiben unverändert. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Dorfbewohner ein Skelett und sechs Animationsgruppen.
 
 ## Teil 2 – Babylon.js und Wirtschaft
 

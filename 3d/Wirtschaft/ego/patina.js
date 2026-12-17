@@ -13,9 +13,9 @@ float ${p}Fbm(vec2 q){return .55*${p}Noise(q)+.3*${p}Noise(q*2.13+7.1)+.15*${p}N
 // snow on top | rising damp, mud splashes, rain streaks, variation between houses.
 export const FINISH = {
   roof: [[1, 0, 1, 1], [0, 0, 0.35, 1]],
-  stone: [[0.15, 0.9, 0.2, 0], [1, 1, 0.9, 1]],
+  stone: [[0.15, 0.9, 0.94, 0], [1, 1, 0.9, 1]],
   plaster: [[0, 0.4, 0, 0], [1, 1, 1, 1]],
-  wood: [[0, 0.3, 0.12, 0], [0.8, 0.4, 0.5, 1]],
+  wood: [[0, 0.3, 0.74, 0], [0.8, 0.4, 0.5, 1]],
 }
 
 // Weathering of the houses in world space: rising damp, mud splashes along the base, rain
@@ -43,6 +43,7 @@ export class Patina extends MaterialPluginBase {
         { name: 'patA', size: 4, type: 'vec4' },
         { name: 'patB', size: 4, type: 'vec4' },
       ],
+      vertex:'#ifdef PATINA\nuniform vec4 patW;uniform vec4 patA;\n#endif\n',
       fragment: '#ifdef PATINA\nuniform vec4 patW;uniform vec4 patA;uniform vec4 patB;\n#endif\n',
     }
   }
@@ -54,6 +55,11 @@ export class Patina extends MaterialPluginBase {
     ubo.updateFloat4('patB', b[0], b[1], b[2], b[3])
   }
   getCustomCode(type) {
+    if (type==='vertex')return {CUSTOM_VERTEX_UPDATE_WORLDPOS:`
+#ifdef PATINA
+worldPos.y+=patW.w*patA.w*(.115+.025*sin(worldPos.x*3.1)*cos(worldPos.z*2.7));
+#endif
+`}
     if (type !== 'fragment') return null
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: '#ifdef PATINA\n' + noise('pat') + '#endif\n',
@@ -138,6 +144,7 @@ export class Boden extends MaterialPluginBase {
         { name: 'bodS', size: 4, type: 'vec4' },
         { name: 'bodWiese', size: 4, type: 'vec4' },
       ],
+      vertex:'#ifdef BODEN\nuniform vec4 bodW;\n#endif\n',
       fragment: '#ifdef BODEN\nuniform vec4 bodW;uniform vec4 bodS;uniform vec4 bodWiese;\n#endif\n',
     }
   }
@@ -153,6 +160,11 @@ export class Boden extends MaterialPluginBase {
     if (type === 'vertex')
       return {
         CUSTOM_VERTEX_DEFINITIONS: '#ifdef BODEN\nattribute vec3 boden;\nvarying vec3 vBoden;\n#endif\n',
+        CUSTOM_VERTEX_UPDATE_WORLDPOS:`
+#ifdef BODEN
+worldPos.y+=bodW.z*(.09+.025*sin(worldPos.x*1.72)*cos(worldPos.z*1.47)+.08*smoothstep(0.,5.,worldPos.y))*(1.-.44*boden.x);
+#endif
+`,
         CUSTOM_VERTEX_MAIN_END: '#ifdef BODEN\nvBoden = boden;\n#endif\n',
       }
     return {
@@ -192,9 +204,10 @@ float bodenPfuetze = bodPuddle();
   bMeadow = mix(bMeadow, vec3(.2, .085, .03), bLeaf * .6);
   vec3 bA = mix(bMeadow, bMud, vBoden.x);
   bA *= 1. - bodRim() * .3 - bodenPfuetze * .5;
-  float bSnow = bodW.z * (1. - .6 * vBoden.x) * smoothstep(.35, .6, bodFbm(vPositionW.xz * .8) * .5 + .5 * bodW.z);
+  float bDrift = bodFbm(vPositionW.xz * 1.7) + .25 * bodNoise(vPositionW.xz * 12.);
+  float bSnow = smoothstep(.22, .89, bodW.z * (1. + .24 * smoothstep(0., 4., vPositionW.y)) + .58 * (bDrift - .5) - .16 * vBoden.x - .32 * vBoden.y);
   surfaceAlbedo = mix(bA, vec3(.78, .81, .86), bSnow);
-  normalW = normalize(mix(normalW, normalize(vNormalW), bodenPfuetze));
+  normalW = normalize(mix(normalW, normalize(vNormalW), max(.57*bSnow,bodenPfuetze)));
 }
 #endif
 `,

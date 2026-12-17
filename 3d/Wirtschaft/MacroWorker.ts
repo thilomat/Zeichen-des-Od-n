@@ -1,3 +1,5 @@
+import { artisanBatch, askPrice } from './DSARulesEngine.ts'
+import type { Incident } from './Hazards.ts'
 import { AventuriaMacroSimulator } from './AventuriaMacroSimulator.ts'
 import type { Purchase } from './AventuriaMacroSimulator.ts'
 import { goods, GOODS, jobs, workingAt } from './AventuriaWorldData.ts'
@@ -15,6 +17,7 @@ type Request = {
   good?: Good
   price?: number
   map?: boolean
+  offset?: number
   token: number
 }
 let sim: AventuriaMacroSimulator
@@ -34,7 +37,12 @@ function quote() {
 
 type Hero = { money: number; cargo: Partial<Record<Good, number>>; minute: number }
 type Visit = {
-  cmd: 'enter' | 'clock' | 'buy' | 'sell' | 'loot'
+  cmd: 'enter' | 'clock' | 'buy' | 'sell' | 'loot' | 'lesson' | 'care' | 'disaster'
+  events?: Incident[]
+  edition?: '4.1' | '5'
+  wet?: number
+  discount?: number
+  level?: number
   elapsed?: number
   person?: string
   good?: Good
@@ -56,11 +64,42 @@ function visit(id: string, v: Visit) {
   if (changed || !local) local = current()
   let note = '',
     receipt: Purchase | undefined
+  if (cmd === 'disaster') {
+    const events = v.events ?? []
+    const requested = events.reduce((sum, e) => sum + (e.op === 'fine' ? e.amount : 0), 0)
+    if (requested > traveler.money) throw Error('Zu wenig Geld.')
+    if (sim.incident(id, events)) {
+      receipt = sim.ledger.at(-1)!
+      traveler.money -= receipt.price
+      // Only damage changed. Avoid cloning every city resident on every fire pulse.
+      if (!changed && events.every((e) => e.op === 'change')) {
+        local.hazards = sim.get(id).hazardReport
+        return { day: sim.day, hero: traveler, receipt, note, hazards: local.hazards }
+      }
+      local = current()
+    }
+    return { day: sim.day, hero: traveler, receipt, note, state: local }
+  }
   if (cmd !== 'enter' && cmd !== 'clock') {
     const actor = local.residents.find((p) => p.id === v.person)
     const good = v.good
     if (!actor || !actor.job) throw Error('Unbekannter Haushalt')
-    if (cmd === 'loot' && v.box) {
+    if (local.hazards.blocked.includes(actor.id) && cmd !== 'loot')
+      throw Error('Der Arbeitsplatz ist beschädigt.')
+    if (cmd === 'lesson' || cmd === 'care') {
+      if (
+        cmd === 'care' &&
+        !['bath', 'heal'].includes(actor.job) &&
+        !(id === 'tannhag' && actor.job === 'herb')
+      )
+        throw Error('Keine Heilkunde')
+      const price = cmd === 'care' ? 45 : 4 * (v.level ?? 0)
+      if (price > traveler.money || price > 72 || !sim.service(id, actor.id, cmd, price))
+        throw Error('Die Bezahlung ist nicht möglich.')
+      traveler.money -= price
+      receipt = sim.ledger.at(-1)!
+      note = (cmd === 'care' ? 'Behandlung' : 'Unterricht') + ' · −' + price + ' K'
+    } else if (cmd === 'loot' && v.box) {
       if (sim.loot(id, actor.id, v.box)) {
         receipt = sim.ledger.at(-1)!
         traveler.money += receipt.price
@@ -77,7 +116,16 @@ function visit(id: string, v: Visit) {
       else if (actor.job === 'weave' && !['cloth', 'wool', 'rope'].includes(good))
         note = 'Diese Ware führt die Weberei nicht.'
       else if (cmd === 'buy') {
-        const price = Math.max(1, Math.round(local.prices[good]))
+        const discount = Math.max(0, Math.min(15, Math.floor(v.discount ?? 0)))
+        const maker =
+          actor.job === 'weave'
+            ? actor
+            : local.residents.find(
+                (p) => p.job && jobs.some((j) => j.id === p.job && j.sector === 2 && good in j.output),
+              )
+        const percent =
+          v.edition && maker ? artisanBatch(maker.id, sim.day, v.edition, v.wet ?? 0).percent : 100
+        const price = askPrice(local.prices[good], percent, discount)
         if (traveler.money >= price && sim.buy(id, good, 1, price)) {
           receipt = sim.ledger.at(-1)!
           traveler.money -= receipt.price
@@ -104,6 +152,7 @@ function respond(q: Request) {
     sim = AventuriaMacroSimulator.restore({
       seed: q.seed ?? 1034,
       version: 1,
+      offset: q.offset ?? 0,
       raidScale: 1,
       day: q.day ?? 0,
       ledger: q.ledger ?? [],
