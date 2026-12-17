@@ -3,6 +3,9 @@ import { Scene } from '@babylonjs/core/scene.js'
 import { SceneLoader } from '@babylonjs/core/Loading/sceneLoader.js'
 import '@babylonjs/loaders/glTF/2.0/glTFLoader.js'
 import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_emissive_strength.js'
+import '@babylonjs/loaders/glTF/2.0/Extensions/EXT_meshopt_compression.js'
+import { MeshoptCompression } from '@babylonjs/core/Meshes/Compression/meshoptCompression.js'
+import { MeshoptDecoder } from 'meshoptimizer/decoder'
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
 import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
@@ -38,6 +41,13 @@ const clip = (x, l, h) => Math.max(l, Math.min(x, h))
 import { point, relative, range } from './people.js'
 export { Engine, Scene, FreeCamera, V, C, HighlightLayer, createSurfaces, TransformNode }
 const moduleData = globalThis.EGO_MODULES
+// The modules are packed with EXT_meshopt_compression (modelle.mjs). Babylon would load the
+// decoder from its CDN. The game ships it in the bundle and stays usable offline; the empty
+// script only satisfies Babylon's loader, which then finds the global decoder.
+globalThis.MeshoptDecoder = MeshoptDecoder
+MeshoptCompression.Configuration = {
+  decoder: { url: URL.createObjectURL(new Blob(['/* MeshoptDecoder im Spiel */'], { type: 'text/javascript' })) },
+}
 export function floorPlan(seed = 0) {
   // The eastern stair bay is fixed. Wider variants add a complete bay to the west.
   const west = -(seed & 1) * GRID,
