@@ -103,8 +103,9 @@ export class W20Overlay {
   async play(label: string, resolve: (dice: Dice) => Check) {
     if (this.active) throw Error('Eine Probe läuft bereits')
     this.active = true
+    let sim: Awaited<ReturnType<typeof tray>> | undefined
     try {
-      const sim = tray()
+      sim = await tray()
       const note = document.querySelector<HTMLElement>('#throw output')!
       this.panel.hidden = false
       note.textContent = 'Die Würfel fallen …'
@@ -119,7 +120,7 @@ export class W20Overlay {
         prev = time
         for (; t >= 1 / 120 && !done; t -= 1 / 120) done = sim.step()
         this.dice.forEach((m, i) => {
-          const { position: p, quaternion: q } = sim.bodies[i]
+          const { position: p, quaternion: q } = sim!.bodies[i]
           m.position.set(p.x, p.y, p.z)
           m.rotationQuaternion!.set(q.x, q.y, q.z, q.w)
         })
@@ -130,6 +131,7 @@ export class W20Overlay {
       await new Promise((r) => setTimeout(r, 1050))
       return result
     } finally {
+      sim?.dispose()
       this.panel.hidden = true
       this.active = false
     }

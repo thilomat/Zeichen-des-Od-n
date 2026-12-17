@@ -1,3 +1,5 @@
+import { DestructionEngine } from './DestructionEngine.js'
+import { ClimateAndHazardEngine } from './ClimateAndHazardEngine.js'
 import {
   Engine,
   Scene,
@@ -121,6 +123,9 @@ function audio() {
       muted = !muted
       return muted
     },
+    get context() {
+      return ctx
+    },
     get muted() {
       return muted
     },
@@ -211,7 +216,7 @@ async function start() {
   const blocks = stream(scene, kit, light, people, opened)
   const land = landscape(scene, surfaces, light, kit, state, people, fast, climate, style)
   const smoke = chimneySmoke(scene, people, kit, climate, fast)
-  const move = walker(scene, camera, blocks.local, land.relief, land.limit)
+  const move = walker(scene, camera, blocks.local, land.walkHeight, land.limit)
   const freight = arrivals(scene, kit, light, land.relief)
   const sound = audio()
   $('progress').value = 73
@@ -293,6 +298,7 @@ async function start() {
     day = data.day
     if (changed) climate.day(day + offset)
     hero = data.hero
+    if (data.hazards) state.hazards = data.hazards
     if (data.state) {
       state = data.state
       for (const id of state.opened) opened.add(id)
@@ -549,28 +555,35 @@ async function start() {
   }
   let sayTimer
   function talk(p) {
-    const phrase =
-      p.clip === 'Sleep'
-        ? 'Zzz …'
-        : p.clip === 'Sit'
-          ? 'Setz dich zu uns, solange die Suppe heiß ist.'
-          : p.child
-            ? p.friends.length
-              ? 'Ich spiele mit ' +
-                p.friends[0].name +
-                '. ' +
-                (p.group.it === p ? 'Jetzt bin ich dran!' : 'Wir spielen Fangen.')
-              : 'Ich sammle bunte Steine am Weg.'
-            : p.clip === 'Walk'
-              ? 'Ich bin unterwegs. Wir reden später.'
-              : p.clip === 'Work'
-                ? {
-                    herb: 'Ich binde die Minze, bevor die Sonne ihr den Duft nimmt.',
-                    join: 'Der Stuhl hier ist aus einem Ast der alten Eiche.',
-                    field: 'Der Wind steht gut für die Ernte.',
-                    herder: 'Das Gatter muss nachher wieder zu sein.',
-                  }[p.job] || 'Meine Schicht endet um ' + p.profession.end + ' Uhr.'
-                : 'Sei gegrüßt in ' + site.name + '!'
+    const phrase = p.bucket
+      ? 'Feuer! Hilf uns am Brunnen!'
+      : p.activity === 'Wiederaufbau'
+        ? 'Ich muss das hier erst wieder aufbauen.'
+        : p.activity === 'Arbeit ruht'
+          ? 'Ich kann gerade nicht arbeiten.'
+          : p.activity?.includes('Hochwasser')
+            ? 'Ins Trockene, schnell!'
+            : p.clip === 'Sleep'
+              ? 'Zzz …'
+              : p.clip === 'Sit'
+                ? 'Setz dich zu uns, solange die Suppe heiß ist.'
+                : p.child
+                  ? p.friends.length
+                    ? 'Ich spiele mit ' +
+                      p.friends[0].name +
+                      '. ' +
+                      (p.group.it === p ? 'Jetzt bin ich dran!' : 'Wir spielen Fangen.')
+                    : 'Ich sammle bunte Steine am Weg.'
+                  : p.clip === 'Walk'
+                    ? 'Ich bin unterwegs. Wir reden später.'
+                    : p.clip === 'Work'
+                      ? {
+                          herb: 'Ich binde die Minze, bevor die Sonne ihr den Duft nimmt.',
+                          join: 'Der Stuhl hier ist aus einem Ast der alten Eiche.',
+                          field: 'Der Wind steht gut für die Ernte.',
+                          herder: 'Das Gatter muss nachher wieder zu sein.',
+                        }[p.job] || 'Meine Schicht endet um ' + p.profession.end + ' Uhr.'
+                      : 'Sei gegrüßt in ' + site.name + '!'
     $('#say').textContent = p.name + ' · ' + phrase
     $('#say').hidden = false
     clearTimeout(sayTimer)
@@ -659,12 +672,95 @@ async function start() {
     { read: () => ({ hero, state, day }), show, close, transact, offset, trade, inventory, talk },
   )
   const { actions } = role
+  const destruction = await DestructionEngine.create({
+    scene,
+    camera,
+    move,
+    land,
+    light,
+    kit,
+    people,
+    blocks,
+    cast,
+    freight,
+    sound,
+    climate,
+    actions,
+    style,
+    fast,
+    forced: forcedWeather(),
+    read: () => ({ hero, state, day }),
+    transact,
+    message: toast,
+  })
+  const hazards = new ClimateAndHazardEngine(destruction)
+  const forecastButton = $('#forecast')
+  const modes = {
+    auto: 'Kalender',
+    sun: 'Sonne',
+    rain: 'Regen',
+    storm: 'Gewitter',
+    winter: 'Firun',
+    thaw: 'Tauwetter',
+    harvest: 'Travia',
+    flood: 'Sturmflut',
+  }
+  function weatherPanel() {
+    if (!dialog.hidden || closing || actions.testing) return
+    const a = state.hazards,
+      c = calendar(day + offset)
+    show(
+      '<span class="over">' +
+        site.name +
+        ' · ' +
+        c.tag +
+        '. ' +
+        c.monat +
+        '</span><h2>Wetter &amp; Ortslage</h2>' +
+        row(
+          'Brände / zerstörte Teile',
+          a.damage.filter((v) => v.fire).length + ' / ' + a.damage.filter((v) => !v.hp).length,
+        ) +
+        row('Weizen / Gerste', fmt(state.stock.wheat) + ' / ' + fmt(state.stock.barley) + ' kg') +
+        row('Hochwasserschäden', fmt(a.lost) + ' kg') +
+        row('Offenes Bußgeld', fmt(a.fine) + ' K') +
+        '<p>Wetter für diesen Ort wählen. Schäden und Kosten bleiben auch nach der Rückkehr zum Kalender bestehen.</p>' +
+        '<div class="events">' +
+        Object.entries(modes)
+          .map(
+            ([m, title]) =>
+              '<button data-mode="' +
+              m +
+              '" class="' +
+              (a.mode === m ? 'primary' : '') +
+              '">' +
+              title +
+              '</button>',
+          )
+          .join('') +
+        '</div>' +
+        '<p>Mit der Maus zielen. Am Brunnen Wasser holen und am Brand löschen.</p><div class="events">' +
+        '<button data-do="axe">X · Axt</button><button data-do="fire">B · Anzünden</button><button data-do="water">N · ' +
+        (hazards.full ? 'Löschen' : 'Wasser holen') +
+        '</button></div>',
+    )
+    $('#content').onclick = (e) => {
+      const { mode, do: op } = e.target.dataset
+      if (!mode && !op) return
+      close()
+      if (mode) destruction.post({ op: 'weather', mode })
+      if (op === 'water') hazards.water()
+      if (op === 'axe' || op === 'fire') destruction.attack(op === 'fire', true)
+    }
+  }
+  forecastButton.onclick = weatherPanel
   $('#atlas').onclick = async () => {
     if (closing || actions.testing || actions.busy) return
     role.save()
     closing = true
     move.stop()
     try {
+      await destruction.drain()
       await transact('clock')
       leave()
     } catch (e) {
@@ -675,6 +771,7 @@ async function start() {
   $('#touchActions').onclick = (e) => {
     const op = e.target.dataset.key
     if (!op || !dialog.hidden || actions.testing) return
+    if (op === 'attack' && destruction.attack()) return
     if (op === 'attack' || op === 'block' || op === 'strong')
       actions.attack(op === 'strong', op === 'block')
     else if (op === 'sneak') actions.touchSneak = !actions.touchSneak
@@ -692,7 +789,10 @@ async function start() {
       return
     }
     if (!dialog.hidden) return
-    if (e.code === 'KeyC') role.sheet()
+    if (e.code === 'KeyM') weatherPanel()
+    else if (e.code === 'KeyB' || e.code === 'KeyX') destruction.attack(e.code === 'KeyB', true)
+    else if (e.code === 'KeyN') hazards.water()
+    else if (e.code === 'KeyC') role.sheet()
     else if (e.code === 'KeyP' && !actions.busy) role.pick(target).catch((e) => toast(e.message))
     else if (['KeyH', 'KeyJ', 'KeyG', 'KeyK', 'KeyV', 'KeyF', 'Space'].includes(e.code))
       actions.key(e.code).catch((e) => toast(e.message))
@@ -709,6 +809,7 @@ async function start() {
   canvas.onpointerdown = (e) => {
     if (actions.testing || !dialog.hidden) return
     if (e.pointerType === 'mouse' && (document.pointerLockElement === canvas || e.button === 2)) {
+      if (!e.shiftKey && e.button === 0 && destruction.attack()) return
       actions.attack(e.shiftKey, e.button === 2)
       return
     }
@@ -757,7 +858,9 @@ async function start() {
   let lastScan = -1
   function tick(dt) {
     seconds += dt
-    const canMove = dialog.hidden && !busy && !closing && !waiting && !actions.testing
+    const active = dialog.hidden && !closing && !actions.testing
+    const canMove =
+      destruction.hitstop <= 0 && active && !busy && !closing && !waiting && !actions.testing
     if (canMove) {
       elapsed += dt * speed
       if (elapsed >= 5 || hero.minute + elapsed >= 1440) transact('clock').catch(() => {})
@@ -773,6 +876,7 @@ async function start() {
       floorUp = move.pos.y > 1.61
     const r = house && relative(house, x, n)
     climate.time(night, t, seconds)
+    hazards.weather(active ? dt : 0, day + offset)
     land.stream(x, n)
     land.update(night, t, seconds)
     smoke.update(seconds, t, x, n, night, reset)
@@ -780,8 +884,24 @@ async function start() {
     reset = false
 
     blocks.animate(dt, night, house)
-    freight.run(state, t, x, n)
+    freight.run(state, t, x, n, climate.state)
+    destruction.tick(active ? dt : 0)
+    hazards.tick(active ? dt : 0, t)
+    const w = climate.state
+    text(
+      forecastButton,
+      (w.level > 0.08
+        ? 'Hochwasser'
+        : w.frozen
+          ? 'Frost'
+          : w.storm
+            ? 'Gewitter'
+            : hazards.conditions.rain
+              ? 'Regen'
+              : 'Wetter') + (hazards.active.length ? ' · 🔥 ' + hazards.active.length : ''),
+    )
     cast.update(x, n, house, freight.pool)
+    hazards.people.dress()
     light.illuminate(seconds, blocks.lamps, move.pos, night, t, !!house)
     // The view ray needs no 60 Hz. Twelve checks per second feel the same.
     if (dialog.hidden && (seconds - lastScan > 0.083 || !dt)) {
@@ -845,6 +965,8 @@ async function start() {
     new URLSearchParams(parent.location.search).has('pruefung')
   )
     window.pruefung = {
+      destruction,
+      hazards,
       role,
       actions,
       engine,

@@ -25,6 +25,7 @@ export async function makeEconomy(root, inline = false, publicAssets = false) {
   let content = read('Atlas.html'),
     visit = read('ego/world.html')
   const sockets = {},
+    anchors = {},
     models = [],
     embedded = {}
   const local = join(here, 'assets/modules')
@@ -39,6 +40,11 @@ export async function makeEconomy(root, inline = false, publicAssets = false) {
       model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
     if (model.images?.length || model.textures?.length || model.buffers.some((b) => b.uri))
       throw Error('Externe Textur ' + name)
+    for (const node of model.nodes)
+      if (node.extras?.shard) {
+        const map = (anchors[name.slice(0, -4)] ??= {})
+        map[node.extras.shard] = node.extras.anchor
+      }
     for (const node of model.nodes)
       if (node.name?.startsWith('SOCKET_')) sockets[name.slice(0, -4)] = node.translation
     if (!name.startsWith('Mount_') && !name.startsWith('Char_') && name !== 'FrontDoor.glb')
@@ -68,7 +74,16 @@ export async function makeEconomy(root, inline = false, publicAssets = false) {
       ';'
     : ''
   const game =
-    preload + (await moduleText('ego/main.js', { __KIT__: JSON.stringify({ sockets, models }) }))
+    preload +
+    (await moduleText('ego/main.js', {
+      __KIT__: JSON.stringify({ sockets, models, anchors }),
+      __HAVOK__: JSON.stringify(
+        file(new URL(import.meta.resolve('@babylonjs/havok/lib/esm/HavokPhysics.wasm'))).toString(
+          'base64',
+        ),
+      ),
+      'import.meta.url': '"file:///HavokPhysics.js"',
+    }))
   for (const [i, tag] of ['CINZEL', 'SERIF', 'SANS'].entries()) {
     const family = fonts[i],
       path = import.meta.resolve(
@@ -86,11 +101,13 @@ export async function makeEconomy(root, inline = false, publicAssets = false) {
   content = content.replace('/*ATLAS*/', () => text.replaceAll('</script', '<\\/script'))
   const licenses = [
     '@babylonjs/core/license.md',
-    'cannon-es/LICENSE',
+    '@babylonjs/havok/LICENSE',
     ...fonts.map((f) => '@fontsource/' + f + '/LICENSE'),
   ]
     .map((path) => {
       const dir = path.split('/').slice(0, -1).join('/')
+      if (dir === '@babylonjs/havok')
+        return file(new URL('../../LICENSE', import.meta.resolve(dir)), 'utf8')
       const pkg = fileURLToPath(import.meta.resolve(dir + '/package.json'))
       return file(join(pkg, '..', path.split('/').at(-1)), 'utf8')
     })

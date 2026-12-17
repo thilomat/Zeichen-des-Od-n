@@ -497,6 +497,9 @@
       @media(pointer:coarse) and (max-height:520px){
         #touchActions{grid-template-columns:repeat(3,1fr);bottom:94px;right:99px}
       }
+    .events{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+      .events button{padding:7px 12px;font:16px Sans}
+      #quick{flex-wrap:wrap}
     </style>
   </head>
   <body>
@@ -529,7 +532,7 @@
         <button id="atlas">← Karte</button>
       </div>
     </header>
-    <div id="quick"><button id="vitals" title="Heldenbogen (C)"></button><button id="gear" title="Optionen (Esc)">Menü</button></div>
+    <div id="quick"><button id="vitals" title="Heldenbogen (C)"></button><button id="gear" title="Optionen (Esc)">Menü</button><button id="forecast" title="Wetter und Ortslage (M)">Wetter</button></div>
     <div id="startRules" aria-label="Regelwerk wählen"></div>
     <div id="throw" hidden><div><h2></h2><canvas id="tray"></canvas><output></output></div></div>
     <div id="rose"></div>
@@ -543,7 +546,7 @@
         <div id="room"></div>
       </div>
       <div id="help">
-        <kbd>WASD</kbd> Gehen　<kbd>E</kbd> Interagieren　<kbd>C</kbd> Held　<kbd>Esc</kbd> Optionen
+        <kbd>WASD</kbd> Gehen　<kbd>E</kbd> Interagieren　<kbd>C</kbd> Held　<kbd>M</kbd> Wetter　<kbd>Esc</kbd> Optionen
       </div>
     </footer>
     <div id="stick"><b></b></div>
