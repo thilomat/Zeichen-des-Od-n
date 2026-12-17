@@ -10,9 +10,10 @@
     "build": "node studio.mjs",
     "test": "tsc && node check.mjs && node visit-check.mjs",
     "year": "node check.mjs --year",
-    "blender": "blender -b --factory-startup --python-exit-code 1 -P Siedlung.py && node modelle.mjs",
+    "blender": "blender -b --factory-startup --python-exit-code 1 -P Siedlung.py && blender -b --factory-startup --python-exit-code 1 -P Bauweisen.py && node modelle.mjs",
     "offline": "node studio.mjs --inline",
-    "modelle": "node modelle.mjs"
+    "modelle": "node modelle.mjs",
+    "bauweisen": "python3 Bauweisen.py && node modelle.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",

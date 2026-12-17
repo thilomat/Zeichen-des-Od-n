@@ -73,11 +73,15 @@ Für ein späteres Wettersystem genügt `climate.set({ nässe: 1 })` nach Regen 
 
 Kosten: zwei Zeichenaufrufe mehr (Stroh und Rauch), etwas mehr Rechenarbeit pro Bildpunkt auf Boden und Häusern. Die Messwerte oben bleiben im Rahmen: Marktplatz Schnell 195, Hoch 253 Aufrufe.
 
+## Dritte Runde: Bauweisen nach Region
+
+Die Regionalbände beschreiben, wie man wo baut. Daraus ist der Katalog `Wirtschaft/ego/bauweisen.json` mit acht Bauweisen entstanden, dazu die Regeln aus „Ritterburgen und Spelunken“ (S. 181–185), welche Bauweise und welche Fenster in welcher Region üblich sind. Als erste Region ist das Bornland spielbar: Katen aus Rundstämmen mit Petschka, Polati, schönem Eck, Fenstern aus Schweinsblase, Birken und eigenen Namen. Ansehen mit `Aventurien.html?ort=land-166`, jede Bauweise in jedem Ort mit `&bauweise=bornland`. Jeder Ort lädt nur die Module seiner Bauweise, ein Fachwerkdorf lädt also nicht mehr als vorher. Einzelheiten, Quellen und die nächsten Regionen in `BAUWEISEN.md`.
+
 ## Ideen für viele Dörfer
 
 1. **Grundrisse freigeben.** `floorPlan()` kennt acht Varianten (breiter Westteil, Tür links oder rechts, gespiegelt), `blueprint()` nutzt aber für jedes Haus Variante 0, weil die Wege der Bewohner in `people.js` an diesen Grundriss gebunden sind. Mit Wegen je Variante hat jedes Haus eine eigene Einrichtung.
 2. **Einrichtung nach Beruf und Wohlstand.** Webstuhl, Amboss, Kräuterregal oder Werkbank nach Beruf, Bücher und Wandteppiche nur bei Wohlhabenden, Strohsack statt Bett bei Armen. Die Wirtschaft kennt Beruf und Rücklagen schon.
-3. **Bauweise nach Region.** Weiden und Kosch Fachwerk, Bornland Blockhäuser, Thorwal Langhäuser, Horasreich verputzter Stein mit Ziegeln, Tulamidenlande Lehm. Je Region eine Liste von Modulen, Materialien und Patina-Werten.
+3. **Bauweise nach Region.** Begonnen, siehe `BAUWEISEN.md`: Bornland spielbar, Thorwal, Tulamidenlande, Khôm und Horasreich beschrieben.
 4. **Dorfformen.** Straßendorf, Haufendorf oder Angerdorf je nach Größe und Region. Der Startwert des Orts macht alles wiederholbar.
 5. **Foto-Texturen auch für Putz und Holz.** `clay_plaster` und `rough_wood` liegen schon im Repo. Mit Patina darüber bleibt jedes Haus verschieden.
 
@@ -112,6 +116,6 @@ Kosten: zwei Zeichenaufrufe mehr (Stroh und Rauch), etwas mehr Rechenarbeit pro 
 
 ## Zusammenarbeit mit ChatGPT
 
-- Dieser Zweig ändert `ego/kit.js`, `terrain.js`, `main.js`, `materials.js`, `cast.js`, `world.html`, `studio.mjs` und die Module und bringt `wind.js`, `patina.js`, `witterung.js`, `rauch.js` und `modelle.mjs` neu mit. Am besten zuerst diesen Zweig übernehmen, dann die nächste Stufe beginnen. Sonst gibt es Konflikte in denselben Dateien.
+- Dieser Zweig ändert `ego/kit.js`, `terrain.js`, `main.js`, `materials.js`, `cast.js`, `people.js`, `world.html`, `studio.mjs`, `AventuriaMacroSimulator.ts` (bornländische Namen), `visit-check.mjs` und die Module und bringt `wind.js`, `patina.js`, `witterung.js`, `rauch.js`, `bauweise.js`, `bauweisen.json`, `modelle.mjs` und `Bauweisen.py` neu mit. Am besten zuerst diesen Zweig übernehmen, dann die nächste Stufe beginnen. Sonst gibt es Konflikte in denselben Dateien.
 - Kleine Pakete mit je einer Aufgabe, danach `npm test` und ein Rundgang durch Tannhag.
 - Neue Pflanzen oder Objekte als Instanzen eines gemeinsamen Meshes anlegen, nicht pro Kachel.

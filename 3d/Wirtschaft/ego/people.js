@@ -21,18 +21,45 @@ function follow(p, path, f) {
     remaining -= d
   }
 }
+// Where people sleep and sit, per floor plan. The Fachwerk house sleeps upstairs. The
+// Bornland Kate has no upper floor: the couple sleeps in the corner of the hosts and under
+// the front windows, a child on the Polati above the kitchen corner (Das Unbekannte Bornland S. 4).
+const PLACES = {
+  fachwerk: {
+    bed: (r) => ({
+      kind: r.child ? 'ChildBed' : 'Bed',
+      x: r.slot ? (r.child ? 0.816 : 6.1) : 1.938,
+      n: r.slot ? (r.child ? 3.406 : 2.24) : 6.347,
+      h: 3.2,
+      yaw: r.slot && !r.child ? PI : 0,
+    }),
+    seat: (r) => ({ kind: 'DiningChair', x: r.slot ? 1.392 : 2.43, n: 2.039, h: 0, yaw: 0 }),
+  },
+  kate: {
+    bed: (r) =>
+      r.child
+        ? { kind: 'Fellbett', x: 2.9, n: 7.0, h: 2.0, yaw: 0 }
+        : { kind: 'Pritsche', x: r.slot ? 4.9 : 1.1, n: r.slot ? 0.62 : 7.35, h: 0, yaw: PI / 2 },
+    seat: (r) => ({ kind: 'Schemel', x: r.slot ? 2.4 : 1.3, n: 2.2, h: 0, yaw: 0 }),
+  },
+}
 // All units are metres. Navigation and Babylon meshes share the very same sockets.
 export class Households {
-  constructor(state, sockets) {
+  constructor(state, sockets, plan = 'fachwerk') {
+    this.plan = PLACES[plan] ? plan : 'fachwerk'
+    const places = PLACES[this.plan]
     this.tags = 0
     this.homes = []
     this.seats = new Map()
     this.beds = new Map()
     this.kids = new Map()
     this.people = state.residents.map((r) => {
-      const home = (this.homes[r.home.index] ??= { ...r.home, id: r.home.index, people: [] })
-      const kind = r.child ? 'ChildBed' : 'Bed'
-      const [x, n] = r.slot ? (r.child ? [0.816, 3.406] : [6.1, 2.24]) : [1.938, 6.347]
+      const home = (this.homes[r.home.index] ??= {
+        ...r.home,
+        id: r.home.index,
+        style: this.plan,
+        people: [],
+      })
       const anchor = (id, kind, x, n, h, yaw) => {
         const [u, v, w] = sockets[kind]
         const base = point(home, x, n, h)
@@ -50,8 +77,10 @@ export class Households {
           },
         }
       }
-      const bed = anchor(r.bedId, kind, x, n, 3.2, r.slot && !r.child ? PI : 0)
-      const seat = anchor(r.seatId, 'DiningChair', r.slot ? 1.392 : 2.43, 2.039, 0, 0)
+      const b = places.bed(r),
+        c = places.seat(r)
+      const bed = anchor(r.bedId, b.kind, b.x, b.n, b.h, b.yaw)
+      const seat = anchor(r.seatId, c.kind, c.x, c.n, c.h, c.yaw)
       if (this.seats.has(seat.id) || this.beds.has(bed.id)) throw Error('Doppelt belegter Platz')
       this.seats.set(seat.id, seat)
       this.beds.set(bed.id, bed)
@@ -90,7 +119,40 @@ export class Households {
       for (const p of g.children) p.friends = g.children.filter((q) => q !== p)
     }
   }
+  // Walks of one day. out: from the bed into the street and to work, back: from work to the
+  // seat at the table, up: from the table to the bed.
   route(p) {
+    return p.home.style === 'kate' ? this.kate(p) : this.fachwerk(p)
+  }
+  street(p, door) {
+    const a = (...v) => point(p.home, ...v)
+    const street = [a(door, -1.15), a(door, -4.21)]
+    if (p.plotId) {
+      const cross = p.work.x - Math.sign(p.work.x) * 1.62
+      street.push({ x: cross, n: street[1].n, h: 0 }, { x: cross, n: p.work.n, h: 0 })
+    } else if (!p.child) street.push(a(p.slot ? 3.14 : 1.73, -4.21))
+    street.push(p.work)
+    return street
+  }
+  // Kate: from the Stube through the inner door, across the Seni and out of the front door.
+  // The child climbs the ladder from the Polati first.
+  kate(p) {
+    const a = (...v) => point(p.home, ...v)
+    const nest = p.child
+      ? [a(3.0, 6.55, 2.0), a(3.35, 5.86, 2.05), a(3.35, 5.46), a(3.35, 5.0)]
+      : p.slot
+        ? [a(4.6, 1.62), a(4.6, 2.6)]
+        : [a(1.55, 6.45), a(2.15, 5.45)]
+    const hall = [a(3.6, 4.55), a(5.15, 5.0), a(6.85, 5.0), a(8.4, 3.6), a(9, 1.25)]
+    const street = this.street(p, 9)
+    const table = [a(p.seat.x, 2.95), a(p.seat.x, 2.3)]
+    return {
+      out: nest.concat(hall, street),
+      back: [...street].reverse().concat(hall.slice(1).reverse(), table),
+      up: [table[0], hall[0], ...nest.slice().reverse()],
+    }
+  }
+  fachwerk(p) {
     const h = p.home,
       a = (...v) => point(h, ...v)
     const high =
@@ -111,12 +173,7 @@ export class Households {
       a(9, 1.35),
       a(7, 1.36),
     ]
-    const street = [a(7, -1.15), a(7, -4.21)]
-    if (p.plotId) {
-      const cross = p.work.x - Math.sign(p.work.x) * 1.62
-      street.push({ x: cross, n: street[1].n, h: 0 }, { x: cross, n: p.work.n, h: 0 })
-    } else if (!p.child) street.push(a(p.slot ? 3.14 : 1.73, -4.21))
-    street.push(p.work)
+    const street = this.street(p, 7)
     const table = [a(5.1, 1.47), a(4.67, 3), a(3.32, 3), a(p.seat.x, 2.94), a(p.seat.x, 2.11)]
     return {
       out: stairs.concat(street),

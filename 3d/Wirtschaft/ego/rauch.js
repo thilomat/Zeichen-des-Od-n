@@ -8,11 +8,16 @@ import { point } from './people.js'
 // Smoke from the chimneys. One particle system for all houses: each puff starts at a random
 // burning chimney. Hearths burn at meal times and in the evening, in cold seasons all day.
 export function chimneySmoke(scene, manager, library, climate, fast) {
-  const top = Math.max(...library.get('Chimney').map((m) => m.getBoundingInfo().boundingBox.maximum.y))
+  // Ein Blockhausdorf lädt den Fachwerkschornstein nicht.
+  const chimney = library.get('Chimney') ?? []
+  const top = Math.max(0, ...chimney.map((m) => m.getBoundingInfo().boundingBox.maximum.y))
   const flues = manager.homes.map((h) => {
     const k = h.id % 3
-    // Same flue position as the Chimney part in blueprint().
-    const p = point(h, [2.19, 7.88, 3.57][k], 3.47, 7.448 + 0.26 * k + top - 0.05)
+    // Same flue position as the Chimney, KateChimney or Dymnik part in blueprint().
+    const p =
+      h.style === 'kate'
+        ? point(h, 5.35, 7.425, h.id % 10 < 3 ? 4.66 : 4.52)
+        : point(h, [2.19, 7.88, 3.57][k], 3.47, 7.448 + 0.26 * k + top - 0.05)
     return { home: h, at: new Vector3(p.x, p.h, -p.n), luck: fract(Math.sin(h.id * 91.37 + 7.1) * 4375.85) }
   })
   const puff = new DynamicTexture('Rauchwolke', 64, scene, true)

@@ -197,7 +197,7 @@ class Geometry {
   }
 }
 
-export function landscape(scene, surfaces, sun, library, snapshot, manager, fast, climate) {
+export function landscape(scene, surfaces, sun, library, snapshot, manager, fast, climate, style = {}) {
   let state = 49575 + snapshot.site.x * 31 + snapshot.site.z
   const rng = () => (state = (Math.imul(state, 1664525) + 1013904223) >>> 0) / 4294967296
   const update = firmament(scene)
@@ -235,7 +235,8 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     bush = new Geometry(),
     stone = new Geometry(),
     blooms = new Geometry(),
-    hay = new Geometry()
+    hay = new Geometry(),
+    birch = new Geometry()
   for (let i = 0; i < 11; i++) {
     const a = i * 2.39
     tufts.blade(
@@ -290,6 +291,30 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
       [0.13 * tone, 0.27 * tone, 0.13 * tone],
       rng() * 6,
     )
+  }
+  // Birch for the Bornland: white bark with dark bands, thin twigs, a loose drooping crown.
+  for (let i = 0; i < 9; i++) {
+    const y0 = i * 0.115,
+      y1 = y0 + 0.115,
+      lean = (y) => 0.05 * (y / 1.04) ** 2
+    const band = i % 3 === 1 ? [0.19, 0.17, 0.15] : [0.8 - 0.05 * (i % 2), 0.78, 0.71]
+    birch.rod(lean(y0), y0, 0, lean(y1), y1, 0, 0.024 - 0.0017 * i, 0.0225 - 0.0017 * i, band, 6)
+  }
+  for (let j = 0; j < 7; j++) {
+    const a = j * 2.4,
+      y = 0.38 + j * 0.075
+    birch.rod(0.02, y, 0, 0.02 + 0.2 * cos(a), y + 0.17, 0.2 * sin(a), 0.006, 0.002, [0.24, 0.21, 0.18], 4)
+  }
+  for (let k = 0; k < 46; k++) {
+    const a = k * 2.399,
+      t = k / 46,
+      y = 0.42 + 0.58 * t + 0.05 * sin(k * 1.7),
+      r = 0.24 * sin(PI * (0.15 + 0.8 * t)) + 0.03
+    const x = 0.03 + r * cos(a),
+      z = r * sin(a)
+    const tone = 0.85 + 0.3 * rng()
+    birch.blade(x, y, z, a + 0.6, 0.13, -0.11, 0.034, [0.3 * tone, 0.45 * tone, 0.13 * tone])
+    if (k % 3 === 0) birch.blade(x, y + 0.03, z, a + 2.1, 0.1, -0.08, 0.03, [0.42 * tone, 0.5 * tone, 0.16])
   }
   for (let i = 0; i < 3; i++)
     for (let j = 0; j < 6; j++) {
@@ -351,6 +376,7 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
   carrier('Kiesel', stone, gravel, true)
   carrier('Stroh', hay, plain, true)
   carrier('Baumsaum', pine, plain, false, !fast)
+  carrier('Birken', birch, plain, false, !fast)
   carrier('Gebüsch', bush, plain, false)
   kitCarrier('Grain', null, true)
   kitCarrier('Hedge', null, false)
@@ -488,6 +514,7 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     tiles.push(ground)
     const grass = [],
       fir = [],
+      birches = [],
       flowers = [],
       bushes = [],
       pebbles = [],
@@ -536,7 +563,8 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
         (land?.good === 'fruit' && i % 68 === 0)
       ) {
         const scale = 3.88 + rng() * 8.05
-        fir.push([x, n, y - 0.21, scale * (0.82 + 0.2 * rng()), scale, scale * (0.82 + 0.2 * rng())])
+        const kind = rng() < (style.birch ?? 0) ? birches : fir
+        kind.push([x, n, y - 0.21, scale * (0.82 + 0.2 * rng()), scale, scale * (0.82 + 0.2 * rng())])
       } else if (i % 40 === 0 && land?.good !== 'cattle')
         bushes.push([x, n, y - 0.07, s * 2.7, s * 3.1, s * 2.7])
     }
@@ -574,7 +602,7 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     // Ivy every 15 cm instead of every 10 cm. Same look, a third less geometry.
     const vines = new Geometry()
     for (const h of manager.homes.filter(
-      (h) => h.x >= sx && h.x < sx + size && h.z >= sn && h.z < sn + size,
+      (h) => style.ivy !== false && h.x >= sx && h.x < sx + size && h.z >= sn && h.z < sn + size,
     ))
       for (const at of [0.08, 3.9, 8.19, 9.64]) {
         const height = 1.6 + rng() * 4.68
@@ -602,6 +630,7 @@ export function landscape(scene, surfaces, sun, library, snapshot, manager, fast
     pack('Kiesel', pebbles, true)
     pack('Stroh', litter, true)
     pack('Baumsaum', fir, true)
+    pack('Birken', birches, true)
     pack('Gebüsch', bushes, true)
     pack('Grain', wheat, false)
     pack('Hedge', rails, false)

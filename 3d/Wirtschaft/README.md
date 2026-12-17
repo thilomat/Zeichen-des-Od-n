@@ -27,13 +27,16 @@
 
 ## Teil 1 – Blender 4.x
 
-Das ZIP enthält alle 47 bereits exportierten Module. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
+Das ZIP enthält alle 74 bereits exportierten Module, davon 27 für die bornländische Kate. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 -P Siedlung.py
+blender -b --factory-startup --python-exit-code 1 -P Bauweisen.py
 ```
 
-Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Danach packt `npm run modelle` die Dateien mit EXT_meshopt_compression, aus 18,6 MB werden 7,8 MB. `npm run blender` erledigt beides nacheinander. Positionen werden dabei nicht quantisiert, Knoten, Drehpunkte und Anker bleiben unverändert. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Charaktere ein Skelett und sechs Animationsgruppen.
+`Bauweisen.py` baut die Module der regionalen Bauweisen, zuerst die bornländische Kate, und läuft auch mit dem Python-Modul `bpy` als `python3 Bauweisen.py`. `npm run bauweisen` erzeugt und packt nur diese, `python3 Bauweisen.py -- KateRoofThatch` ein einzelnes Modul. Welche Region wie baut, steht in `ego/bauweisen.json` und `../BAUWEISEN.md`.
+
+Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Danach packt `npm run modelle` die Dateien mit EXT_meshopt_compression, aus 18,6 MB werden 7,8 MB. `npm run blender` erledigt alles nacheinander. Positionen werden dabei nicht quantisiert, Knoten, Drehpunkte und Anker bleiben unverändert. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Charaktere ein Skelett und sechs Animationsgruppen.
 
 ## Teil 2 – Babylon.js und Wirtschaft
 

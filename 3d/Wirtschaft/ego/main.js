@@ -8,6 +8,7 @@ import {
   createSurfaces,
   stream,
   library,
+  modulesFor,
   walker,
   atmosphere,
 } from './kit.js'
@@ -19,6 +20,7 @@ import { GOODS, goods } from '../AventuriaWorldData.ts'
 import { footfall } from './footsteps.js'
 import { weather, calendar } from './witterung.js'
 import { chimneySmoke } from './rauch.js'
+import { buildingStyle } from './bauweise.js'
 const $ = (q) => document.querySelector(q),
   canvas = $('#world'),
   veil = $('#veil'),
@@ -75,6 +77,14 @@ function quality() {
     if (levels[stored]) return stored
   } catch {}
   return 'auto'
+}
+// Building style for previews: ?bauweise=bornland on the map page builds any place that way.
+function forcedStyle() {
+  try {
+    return new URLSearchParams(parent.location.search).get('bauweise') || ''
+  } catch {
+    return ''
+  }
 }
 // Season and wetness for tests and previews: ?jahreszeit=herbst&naesse=0.9 on the map page.
 function forcedWeather() {
@@ -139,7 +149,8 @@ async function start() {
   }
   let { state, hero, day } = await request({ cmd: 'enter' })
   const site = state.site
-  const climate = weather(day + offset, forcedWeather())
+  const style = buildingStyle(site, forcedStyle())
+  const climate = weather(day + offset, forcedWeather(), style.climate)
   $('#town').textContent = $('#title').textContent = site.name
   $('#region').textContent = site.region.name + ' · ' + site.kind
   const engine = new Engine(canvas, false, {
@@ -180,20 +191,21 @@ async function start() {
     mainTextureRatio: 0.5,
   })
   const surfaces = createSurfaces(scene, fast)
-  const people = new Households(state, __KIT__.sockets)
+  const people = new Households(state, __KIT__.sockets, style.plan)
   const kit = await library(
     scene,
-    { parts: __KIT__.models.map((kind) => ({ kind })) },
+    { parts: modulesFor(__KIT__.models, style.plan).map((kind) => ({ kind })) },
     surfaces,
     (f) => {
       $('progress').value = 5 + 64 * f
-      $('#loading').textContent = 'Fachwerk und Einrichtung · ' + Math.round(100 * f) + ' %'
+      $('#loading').textContent =
+        (style.plan === 'kate' ? 'Blockhäuser' : 'Fachwerk') + ' und Einrichtung · ' + Math.round(100 * f) + ' %'
     },
     climate,
   )
   const opened = new Set(state.opened)
   const blocks = stream(scene, kit, light, people, opened)
-  const land = landscape(scene, surfaces, light, kit, state, people, fast, climate)
+  const land = landscape(scene, surfaces, light, kit, state, people, fast, climate, style)
   const smoke = chimneySmoke(scene, people, kit, climate, fast)
   const move = walker(scene, camera, blocks.local, land.relief, land.limit)
   const freight = arrivals(scene, kit, light, land.relief)
@@ -669,7 +681,18 @@ async function start() {
     const rural =
       abs(x) > abs(state.plots[0].workerSpawn.x) - 9 || abs(n) > abs(state.plots[0].workerSpawn.x) * 1.3
     let area, room
-    if (house) {
+    if (house?.style === 'kate') {
+      // Eine Kate hat kein Obergeschoss: Seni im Osten, Stube mit Kücheneck und schönem Eck.
+      area = 'Kate'
+      room =
+        r.x > 6
+          ? 'Seni'
+          : r.x > 2 && r.n > 5.9
+            ? 'Kücheneck'
+            : r.x < 3.2 && r.n < 2.6
+              ? 'Schönes Eck'
+              : 'Stube von ' + house.people[0].name
+    } else if (house) {
       area = floorUp ? 'Obergeschoss' : 'Erdgeschoss'
       room =
         r.x > 8 && r.n > 2 && r.n < 6
@@ -709,6 +732,7 @@ async function start() {
       scene,
       light,
       climate,
+      style,
       smoke,
       camera,
       people,

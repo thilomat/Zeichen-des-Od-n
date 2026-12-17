@@ -59,8 +59,18 @@ function blend(day) {
   out.wiese = a.wiese.map((v, i) => v + (b.wiese[i] - v) * t)
   return out
 }
-export function weather(day, forced = {}) {
-  const state = { ...blend(day), nacht: 0, stunde: 0, sekunden: 0 }
+// Regional colder or wetter: offsets from the catalogue (bauweisen.json, 'klima'). Snow only
+// where the season already brings some.
+function regional(values, climate) {
+  for (const k of KEYS) {
+    const add = climate[k]
+    if (!Number.isFinite(add) || (k === 'schnee' && !(values[k] > 0))) continue
+    values[k] = Math.min(1, Math.max(0, values[k] + add))
+  }
+  return values
+}
+export function weather(day, forced = {}, climate = {}) {
+  const state = { ...regional(blend(day), climate), nacht: 0, stunde: 0, sekunden: 0 }
   let pinned = { ...forced }
   if (pinned.jahreszeit && PRESETS[pinned.jahreszeit]) Object.assign(state, PRESETS[pinned.jahreszeit])
   for (const k of KEYS) if (Number.isFinite(pinned[k])) state[k] = pinned[k]
@@ -78,7 +88,7 @@ export function weather(day, forced = {}) {
     day(value) {
       state.tag = value
       if (pinned.jahreszeit) return
-      const fresh = blend(value)
+      const fresh = regional(blend(value), climate)
       for (const k of KEYS) if (!Number.isFinite(pinned[k])) state[k] = fresh[k]
       state.wiese = fresh.wiese
     },

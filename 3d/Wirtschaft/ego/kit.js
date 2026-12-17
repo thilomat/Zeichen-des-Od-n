@@ -207,7 +207,188 @@ export function floorPlan(seed = 0) {
   return { west, parts, lamps, boxes, loot, door, upperDoor }
 }
 
+// Bornländische Kate (Das Unbekannte Bornland S. 3-4): Blockbau ohne Zwischendecke. Die Stube
+// liegt im Westen (x 0-6), die Seni als Windfang und Lager im Osten (x 6-10) mit der Haustür.
+// Petschka neben der inneren Tür, das Kücheneck vor ihrem Mundloch hinter einem Vorhang, darüber
+// die Polati. Schräg gegenüber dem Ofen das schöne Eck mit Schrein und Tisch.
+export const KATE = { top: 2.95, ridge: 2.95 + 0.08 + 4 * Math.tan((40 * PI) / 180) }
+// Module, die nur eine Bauweise braucht. Ein Ort lädt die der anderen nicht, das spart einem
+// Fachwerkdorf 2,7 MB Blockhaus und einer Kate die Steinmauern. visit-check.mjs prüft die Listen.
+export const STYLE_MODULES = {
+  kate: [
+    ...['LogWall', 'LogWindow', 'LogDoorway', 'LogWallQ', 'LogWindowQ', 'LogDoorwayQ'],
+    ...['LogCorner', 'LogCornerB', 'LogKnoten', 'Sawalinka', 'KateRoofThatch', 'KateRoofWood'],
+    ...['KateChimney', 'Dymnik', 'Firstvogel', 'Holzstapel', 'Petschka', 'Polati', 'Lavka', 'Polka'],
+    ...['Schrein', 'Vorhang', 'Matka', 'Pritsche', 'Fellbett', 'Schemel', 'DistantKate'],
+  ],
+  fachwerk: [
+    ...['StoneWall', 'StoneWindow', 'TimberWall', 'TimberWindow', 'Doorway', 'Partition', 'Balustrade'],
+    ...['Stair', 'Roof', 'Eave', 'Gable', 'Chimney', 'Shutter', 'Hearth', 'Bed', 'ChildBed'],
+    ...['DiningChair', 'Stool', 'Wardrobe', 'Bookcase', 'Books', 'Scroll', 'Chandelier', 'Tapestry'],
+    ...['Rug', 'Alembic', 'Potion', 'Distant'],
+  ],
+}
+export function modulesFor(models, plan) {
+  const skip = new Set(STYLE_MODULES[plan === 'kate' ? 'fachwerk' : 'kate'])
+  return models.filter((kind) => !skip.has(kind))
+}
+function kate(home) {
+  const parts = [],
+    boxes = [],
+    lamps = [],
+    loot = []
+  const put = (kind, x, n, h = 0, yaw = 0, extra = {}) => {
+    const row = { kind, x, n, h, yaw, ...extra }
+    parts.push(row)
+    if (row.reward) loot.push(row)
+    return row
+  }
+  const solid = (x, n, h, w, d, height, angle = 0) => boxes.push({ x, n, h, w, d, height, angle })
+  const light = (x, n, h, energy, r) => lamps.push({ x, n, h, energy, r })
+  const id = home.id,
+    top = KATE.top
+  // Wände in 2-m-Feldern. Giebel- und Innenwände (Q) liegen eine halbe Stammlage höher.
+  ;['LogWindow', 'LogWindow', 'LogWindow', 'LogWall', 'LogDoorway'].forEach((k, i) => put(k, 2 * i + 2, 0, 0, PI))
+  ;['LogWindow', 'LogWall', 'LogWall', 'LogWall', 'LogWall'].forEach((k, i) => put(k, 2 * i, 8))
+  ;['LogWindowQ', 'LogWallQ', 'LogWindowQ', 'LogWallQ'].forEach((k, i) => put(k, 0, 2 * i, 0, PI / 2))
+  ;['LogWallQ', 'LogWindowQ', 'LogWallQ', 'LogWallQ'].forEach((k, i) => put(k, 10, 2 * i + 2, 0, -PI / 2))
+  ;['LogWallQ', 'LogWallQ', 'LogDoorwayQ', 'LogWallQ'].forEach((k, i) => put(k, 6, 2 * i, 0, PI / 2))
+  put('LogCorner', 0, 0)
+  put('LogCorner', 10, 8, 0, PI)
+  put('LogCornerB', 10, 0, 0, PI / 2)
+  put('LogCornerB', 0, 8, 0, -PI / 2)
+  put('LogKnoten', 6, 0)
+  put('LogKnoten', 6, 8, 0, PI)
+  for (const x of [0, 2, 4]) put('Sawalinka', x, 0)
+  // Stroh- oder Holzdach. Nur wenige leisten sich einen Schornstein, sonst ein Rauchabzug.
+  const wood = id % 5 < 2,
+    chimney = id % 10 < 3
+  put(wood ? 'KateRoofWood' : 'KateRoofThatch', 0, 0)
+  put(chimney ? 'KateChimney' : 'Dymnik', 5.35, 7.425)
+  if (!wood && id % 3 === 0) put('Firstvogel', -0.45, 4, KATE.ridge + 0.25)
+  put('Holzstapel', -0.15, 1.5, 0, PI / 2)
+  solid(-0.5, 3, 0, 0.7, 3.1, 1.45)
+  solid(3, -0.45, 0, 6, 0.6, 0.5)
+  // Wände: Lücken nur an den Türen. Die Seni-Tür liegt bei x 8,37-9,63.
+  solid(4.185, 0, 0, 8.37, 0.26, top)
+  solid(9.815, 0, 0, 0.37, 0.26, top)
+  solid(5, 8, 0, 10, 0.26, top)
+  for (const x of [0, 10]) solid(x, 4, 0, 0.26, 8, top)
+  solid(6, 2.185, 0, 0.26, 4.37, top)
+  solid(6, 6.815, 0, 0.26, 2.37, top)
+  put('DoorLeaf', 8.37, 0, 0, 0, { id: 'entrance', open: false })
+  put('DoorLeaf', 6, 4.37, 0, PI / 2, { id: 'door0', open: true })
+  for (let x = 0; x < 10; x += 2) for (let n = 0; n < 8; n += 2) put('OakFloor', x, n)
+  put('Matka', 0, 4.4, top - 0.2)
+  // Petschka mit Prilavok, Polati darüber, Kücheneck mit Vorhang und Bord.
+  put('Petschka', 4.85, 6.875)
+  solid(4.85, 6.875, 0, 2.2, 2.25, 1.9)
+  solid(4.65, 5.555, 0, 1.6, 0.38, 0.47)
+  light(3.55, 6.875, 0.95, 6.2, 4.6)
+  put('Polati', 2.0, 5.9)
+  solid(2.06, 5.96, 0, 0.14, 0.14, 1.95)
+  put('Vorhang', 2.0, 5.9)
+  put('Polka', 1.75, 7.875, 1.45)
+  addLoot('spice', 'CoinPurse', 3.35, 7.72, 1.49, 0.4)
+  // Schönes Eck: Schrein, Tisch, Bänke unter den Fenstern.
+  put('Schrein', 0.13, 0.13, 1.55)
+  light(0.46, 0.46, 1.25, 2.6, 3.4)
+  put('Table', 1.85, 1.3)
+  solid(1.85, 1.3, 0, 2.35, 1.03, 0.9)
+  put('Candelabrum', 2.6, 1.35, 0.9)
+  light(2.6, 1.35, 1.47, 3.6, 4.2)
+  for (const n of [0.3, 2.3]) put('Lavka', 0.125, n, 0, PI / 2)
+  solid(0.33, 2.3, 0, 0.42, 4, 0.47)
+  put('Lavka', 2.6, 0.125, 0, PI)
+  put('Polka', 0.125, 2.3, 1.72, PI / 2)
+  // Eck der Hausherren mit Truhe am Fußende.
+  addLoot('case', 'Chest', 0.62, 6.45, 0, 0)
+  solid(0.62, 6.45, 0, 0.97, 0.61, 0.65)
+  // Seni: Fässer, Kiste, Bank, Kräuter.
+  for (const [x, n] of [
+    [9.35, 7.3],
+    [8.55, 7.45],
+    [6.55, 7.4],
+  ]) {
+    put('Cask', x, n, -0.02)
+    solid(x, n, 0, 0.74, 0.74, 0.87)
+  }
+  put('Crate', 9.4, 5.6)
+  solid(9.4, 5.6, 0, 0.89, 0.76, 0.65)
+  put('Lavka', 9.875, 4.2, 0, -PI / 2)
+  solid(9.67, 3.2, 0, 0.42, 2, 0.47)
+  put('DryingRack', 8.2, 6.4, 2.35)
+  put('Herbs', 6.6, 1.0)
+  // Tageslicht durch die Fenster, kühl und schwach (negative Energie, siehe atmosphere()).
+  for (const x of [1, 3, 5]) light(x, 0.47, 1.5, -2.62, 4.7)
+  light(1, 7.53, 1.5, -2.62, 4.7)
+  for (const n of [1, 5]) light(0.47, n, 1.5, -3.22, 5.4)
+  light(9.53, 3, 1.5, -3.22, 5.4)
+  // Vor dem Haus: Werkplatz, Kiste, Fass und die Fackel neben der Tür.
+  put('Crate', 6.6, -0.62)
+  solid(6.6, -0.62, 0, 0.89, 0.76, 0.65)
+  put('Cask', 7.45, -0.85, -0.073)
+  solid(7.45, -0.85, -0.09, 0.69, 0.69, 0.874)
+  put('Sconce', 7.85, -0.13, 1.1)
+  lamps.push({ x: 7.85, n: -0.6, h: 1.85, energy: 5.7, r: 5.2, torch: true })
+  // Werkplatz wie beim Fachwerkhaus, eine Handbreit weiter vorn wegen der Sawalinka:
+  // Webstuhl, Marktstand oder eine Werkbank für Handwerker ohne Feld.
+  const job = home.people.some((p) => p.job === 'weave')
+    ? 'Loom'
+    : home.people.some((p) => p.trade)
+      ? 'MarketStall'
+      : home.people.some((p) => p.job && !p.plotId)
+        ? 'Table'
+        : null
+  if (job) {
+    put(job, 2.36, -1.71)
+    solid(2.36, -1.71, -0.1, job === 'Loom' ? 2.08 : 2.55, 1.16, job === 'Loom' ? 2 : 1)
+    if (job === 'MarketStall')
+      for (const x of [1.02, 3.7]) for (const n of [-0.85, -2.57]) solid(x, n, 0, 0.112, 0.112, 2.24)
+    if (job === 'Table') put('Herbs', 2.92, -1.68, 0.909)
+  }
+  function addLoot(lootId, kind, x, n, h, yaw) {
+    put(kind, x, n, h, yaw, { id: lootId, reward: true })
+  }
+  return { west: 0, parts, lamps, boxes, loot, door: 4, upperDoor: 4 }
+}
+
 export function blueprint(home) {
+  const base = home.style === 'kate' ? kate(home) : fachwerk(home)
+  if (home.style === 'kate') addPeople(base, home)
+  const rotation = home.face === 1 ? 0 : PI
+  for (const p of [...base.parts, ...base.lamps, ...base.boxes]) {
+    Object.assign(p, point(home, p.x, p.n, p.h))
+    if (p.kind) p.yaw += rotation
+    if (p.reward) {
+      const owner =
+        home.people[p.kind === 'CoinPurse' && !home.people[1]?.child && home.people[1] ? 1 : 0]
+      p.owner = owner
+      p.boxType = p.kind === 'Chest' ? 'chest' : 'purse'
+      p.id = owner.id + '/' + p.boxType
+    }
+  }
+  return base
+}
+// Beds, seats and their colliders. Sizes follow the modules.
+const FOOTPRINT = {
+  Bed: [1.83, 2.32, 2.39],
+  ChildBed: [0.898, 1.64, 0.72],
+  Pritsche: [0.86, 1.95, 0.75],
+  Schemel: [0.42, 0.42, 0.5],
+  DiningChair: [0.49, 0.5, 1.04],
+}
+function addPeople(base, home) {
+  for (const person of home.people) {
+    for (const anchor of [person.seat, person.bed]) {
+      const { id, kind, x, n, h, yaw } = anchor
+      base.parts.push({ kind, x, n, h, yaw, anchor: id })
+      const size = FOOTPRINT[kind]
+      if (size) base.boxes.push({ x, n, h, w: size[0], d: size[1], height: size[2], angle: yaw })
+    }
+  }
+}
+function fachwerk(home) {
   const base = floorPlan(0)
   const add = (kind, x, n, h = 0, yaw = 0, extra = {}) =>
     base.parts.push({ kind, x, n, h, yaw, ...extra })
@@ -252,12 +433,7 @@ export function blueprint(home) {
     for (const anchor of [person.seat, person.bed]) {
       const { id, kind, x, n, h, yaw } = anchor
       add(kind, x, n, h, yaw, { anchor: id })
-      const [w, d, size] =
-        kind === 'Bed'
-          ? [1.83, 2.32, 2.39]
-          : kind === 'ChildBed'
-            ? [0.898, 1.64, 0.72]
-            : [0.49, 0.5, 1.04]
+      const [w, d, size] = FOOTPRINT[kind]
       solid(x, n, h, w, d, size)
     }
   }
@@ -279,18 +455,6 @@ export function blueprint(home) {
   solid(5.39, -0.61, 0, 0.89, 0.76, 0.65)
   add('Sconce', 7.99, -0.119, 1.016)
   base.lamps.push({ x: 8, n: -0.61, h: 1.76, energy: 5.7, r: 5.2, torch: true })
-  const rotation = home.face === 1 ? 0 : PI
-  for (const p of [...base.parts, ...base.lamps, ...base.boxes]) {
-    Object.assign(p, point(home, p.x, p.n, p.h))
-    if (p.kind) p.yaw += rotation
-    if (p.reward) {
-      const owner =
-        home.people[p.kind === 'CoinPurse' && !home.people[1]?.child && home.people[1] ? 1 : 0]
-      p.owner = owner
-      p.boxType = p.kind === 'Chest' ? 'chest' : 'purse'
-      p.id = owner.id + '/' + p.boxType
-    }
-  }
   return base
 }
 export async function library(scene, plan, surfaces, progress, climate) {
@@ -321,6 +485,13 @@ export async function library(scene, plan, surfaces, progress, climate) {
     if (type === 'Window') {
       m.emissiveColor.set(0.495, 1.65, 2.78)
       m.albedoColor.set(0.16, 0.29, 0.45)
+    }
+    // Geöltes Pergament oder Schweinsblase: trüb und bernsteinfarben, kein Himmel darin.
+    if (type === 'Window_Bladder') {
+      m.albedoColor.set(0.42, 0.3, 0.15)
+      m.emissiveColor.set(0, 0, 0)
+      m.metallic = 0
+      m.roughness = 0.7
     }
     if (type === 'Flame') m.emissiveColor.set(5.5, 1.686, 0.174)
     if (type === 'Elixir') m.emissiveColor.set(0.045, 0.682, 0.43)
@@ -540,6 +711,21 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
     'TimberWall',
     'TimberWindow',
     'Sconce',
+    'LogWall',
+    'LogWindow',
+    'LogDoorway',
+    'LogWallQ',
+    'LogWindowQ',
+    'LogCorner',
+    'LogCornerB',
+    'LogKnoten',
+    'Sawalinka',
+    'KateRoofThatch',
+    'KateRoofWood',
+    'KateChimney',
+    'Dymnik',
+    'Firstvogel',
+    'Holzstapel',
   ])
   const actors = new Map(),
     walls = [],
@@ -600,6 +786,7 @@ function buildHouse(scene, plan, library, sun, opened, home, side) {
       if (
         !isRamp &&
         m.material?.name !== 'M_Window' &&
+        m.material?.name !== 'M_Window_Bladder' &&
         m.material?.name !== 'M_Flame' &&
         !['OakFloor', 'Rug'].includes(p.kind) &&
         (shell.has(p.kind) || p.id || p.kind === 'Table' || p.kind === 'Bed')
@@ -689,7 +876,7 @@ export function stream(scene, library, shine, manager, opened) {
         let block = blocks.get(id)
         if (!block) {
           if (key === 'far') {
-            const instances = library.get('Distant').map((m) => {
+            const instances = library.get(h.style === 'kate' ? 'DistantKate' : 'Distant').map((m) => {
               const a = m.createInstance('Fern · ' + h.id)
               a.position.set(h.x - 5 * h.face, 0, -h.z + 4 * h.face)
               a.rotationQuaternion = null
@@ -730,11 +917,17 @@ export function stream(scene, library, shine, manager, opened) {
       }
     shine.invalidate()
   }
-  const farGlass = library.get('Distant').find((m) => m.material.name === 'M_Window')?.material
+  const farGlass = library.get('Distant')?.find((m) => m.material.name === 'M_Window')?.material
+  const skin = library.get('LogWindow')?.find((m) => m.material.name === 'M_Window_Bladder')?.material
   function animate(dt, night, inside) {
     if (farGlass)
       farGlass.emissiveColor.set(0.012 + 0.49 * night, 0.028 + 0.16 * night, 0.055 + 0.014 * night)
     const glass = inside ? 1 - 0.974 * night : 0.022
+    // Die Haut leuchtet innen am Tag warm durch und glimmt nachts von außen im Ofenschein.
+    if (skin) {
+      const fire = night * (inside ? 0.12 : 1)
+      skin.emissiveColor.set(1.15 * glass + 0.7 * fire, 0.78 * glass + 0.33 * fire, 0.34 * glass + 0.06 * fire)
+    }
     for (const block of blocks.values()) {
       if (!block.flames) continue
       for (const m of block.flames) m.isVisible = night > 0.07 || !!inside
@@ -824,6 +1017,7 @@ export function walker(scene, cam, localHouse, relief, limit) {
   function height(x, n, lastY) {
     const home = localHouse(x, n)
     if (!home) return relief(x, n) - 0.015
+    if (home.style === 'kate') return 0
     ;({ x, n } = relative(home, x, n))
     if (x > 8.095 && x < 9.905 && n > 1.92 && n < 6.12) {
       if (n < 2.1 && lastY > 2.6) return H
