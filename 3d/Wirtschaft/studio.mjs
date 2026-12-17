@@ -1,3 +1,4 @@
+import { copyFileSync, readdirSync, existsSync } from 'node:fs'
 import { build } from 'esbuild'
 import { fileURLToPath } from 'node:url'
 import { readFileSync as file, writeFileSync as write, mkdirSync as mkdir } from 'node:fs'
@@ -17,16 +18,44 @@ const moduleText = async (name, define = {}) =>
       target: 'es2022',
     })
   ).outputFiles[0].text
-export async function makeEconomy(root) {
+export async function makeEconomy(root, inline = false) {
   const worker = await moduleText('MacroWorker.ts')
   const text = await moduleText('atlas.js', { __AV_WORKER__: JSON.stringify(worker) })
   const fonts = ['cinzel', 'alegreya', 'alegreya-sans']
-  let content = read('Atlas.html')
+  let content = read('Atlas.html'),
+    visit = read('ego/world.html')
+  const sockets = {},
+    models = [],
+    embedded = {}
+  const local = join(here, 'assets/modules')
+  const src = existsSync(join(local, 'Char_Adult.glb')) ? local : join(here, '../assets/modules')
+  if (!existsSync(join(src, 'Char_Adult.glb'))) throw Error('Zuerst npm run blender starten.')
+  if (!inline) mkdir(join(root, 'assets/modules'), { recursive: true })
+  for (const name of readdirSync(src).filter((n) => n.endsWith('.glb'))) {
+    const path = join(src, name),
+      target = join(root, 'assets/modules', name)
+    const glb = file(path),
+      model = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+    if (model.images?.length || model.textures?.length || model.buffers.some((b) => b.uri))
+      throw Error('Externe Textur ' + name)
+    for (const node of model.nodes)
+      if (node.name?.startsWith('SOCKET_')) sockets[name.slice(0, -4)] = node.translation
+    if (!name.startsWith('Char_') && name !== 'FrontDoor.glb') models.push(name.slice(0, -4))
+    if (inline) embedded[name] = glb.toString('base64')
+    else if (resolve(path) !== resolve(target)) copyFileSync(path, target)
+  }
+  const preload = inline ? 'window.EGO_MODULES=' + JSON.stringify({ models: embedded }) + ';' : ''
+  const game =
+    preload + (await moduleText('ego/main.js', { __KIT__: JSON.stringify({ sockets, models }) }))
   for (const [i, tag] of ['CINZEL', 'SERIF', 'SANS'].entries()) {
     const family = fonts[i],
       path = import.meta.resolve(
         '@fontsource/' + family + '/files/' + family + '-latin-500-normal.woff2',
       )
+    visit = visit.replace(
+      'FONT_' + tag,
+      'data:font/woff2;base64,' + file(new URL(path)).toString('base64'),
+    )
     content = content.replace(
       'FONT_' + tag,
       'data:font/woff2;base64,' + file(new URL(path)).toString('base64'),
@@ -42,6 +71,14 @@ export async function makeEconomy(root) {
     .join('\n')
   mkdir(root, { recursive: true })
   write(join(root, 'Aventurien.html'), content + '\n<!--' + licenses.replaceAll('--', '—') + '-->')
+  write(
+    join(root, 'Siedlung.html'),
+    visit.replace('/*VISIT*/', () => game.replaceAll('</script', '<\\/script')) +
+      '\n<!--' +
+      licenses.replaceAll('--', '—') +
+      '-->',
+  )
   return worker
 }
-if (process.argv[1] && resolve(process.argv[1]) === join(here, 'studio.mjs')) await makeEconomy(here)
+if (process.argv[1] && resolve(process.argv[1]) === join(here, 'studio.mjs'))
+  await makeEconomy(here, process.argv.includes('--inline'))

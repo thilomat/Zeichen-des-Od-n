@@ -1,0 +1,526 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <title>Aventurien · Ortsbesuch</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="data:," />
+    <style>
+      @font-face {
+        font-family: Display;
+        src: url(FONT_CINZEL);
+      }
+      @font-face {
+        font-family: Serif;
+        src: url(FONT_SERIF);
+      }
+      @font-face {
+        font-family: Sans;
+        src: url(FONT_SANS);
+      }
+      :root {
+        color-scheme: dark;
+        --g: #efd398;
+        --line: #e4c18558;
+        --ink: #131f22;
+        --cream: #fff2da;
+        --dark: #0d171be8;
+      }
+      * {
+        box-sizing: border-box;
+        touch-action: manipulation;
+        user-select: none;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      body {
+        margin: 0;
+        overflow: hidden;
+        font:
+          18px/1.26 Sans,
+          sans-serif;
+        background: var(--ink);
+        color: var(--cream);
+      }
+      canvas,
+      #shade,
+      #veil,
+      #dialog {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+        outline: 0;
+      }
+      #shade {
+        background: linear-gradient(
+          180deg,
+          #040708b3 0%,
+          transparent 23%,
+          transparent 72%,
+          #05070691 100%
+        );
+        pointer-events: none;
+      }
+      button {
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+        background: var(--dark);
+        padding: 0.48em 0.81em;
+        border-radius: 4px;
+        border: 1px solid var(--line);
+        transition:
+          color 0.17s,
+          background 0.17s;
+      }
+      button:hover,
+      button:focus-visible {
+        border-color: var(--g);
+        color: var(--g);
+        outline: none;
+      }
+      button:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      .primary {
+        color: #172126;
+        background: linear-gradient(100deg, #eacb91, #efdaa8);
+        border-color: #f8deb4;
+      }
+      .primary:hover {
+        color: #171717;
+        background: #ffe4ad;
+      }
+      header,
+      footer,
+      .row,
+      #action,
+      #where,
+      #options,
+      .belt {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header,
+      footer {
+        position: fixed;
+        left: 2.6vw;
+        right: 2.6vw;
+        justify-content: space-between;
+        text-shadow: 0 2px 6px #000;
+      }
+      header {
+        top: max(18px, env(safe-area-inset-top));
+      }
+      footer {
+        bottom: max(19px, env(safe-area-inset-bottom));
+      }
+      #where {
+        pointer-events: none;
+      }
+      #where svg {
+        width: 42px;
+        color: var(--g);
+      }
+      .over {
+        display: block;
+        color: var(--g);
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        font: 14px Sans;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font: 26px Display;
+      }
+      h2 {
+        font: 32px Serif;
+      }
+      #options button {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 17px;
+      }
+      #options svg {
+        width: 20px;
+        height: 20px;
+        color: var(--g);
+      }
+      #rose {
+        position: fixed;
+        top: 24px;
+        left: 50%;
+        transform: translateX(-50%);
+        pointer-events: none;
+        text-align: center;
+        letter-spacing: 3px;
+        font: 18px Display;
+        color: var(--cream);
+        text-shadow: 1px 2px 4px #000;
+      }
+      #rose:before,
+      #rose:after {
+        content: '';
+        position: absolute;
+        top: 12px;
+        background: linear-gradient(90deg, transparent, var(--g));
+        width: 8vw;
+        height: 1px;
+        right: 130%;
+      }
+      #rose:after {
+        left: 130%;
+        transform: rotate(180deg);
+      }
+      #dot {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        width: 5px;
+        height: 5px;
+        border-radius: 100%;
+        background: #fff8e4;
+        transform: translate(-50%, -50%);
+        box-shadow: 0 0 3px 1px #0007;
+        pointer-events: none;
+      }
+      #action,
+      #say,
+      #note {
+        position: fixed;
+        left: 50%;
+        transform: translateX(-50%);
+        text-align: center;
+        max-width: 90vw;
+      }
+      #action {
+        top: 58%;
+        color: var(--g);
+        font: 20px Serif;
+        white-space: nowrap;
+        max-width: 96vw;
+      }
+      #say {
+        bottom: 13%;
+        font: 21px Serif;
+        background: linear-gradient(90deg, transparent, #111817f0 10% 90%, transparent);
+        padding: 0.65rem 2rem;
+        pointer-events: none;
+        width: max-content;
+      }
+      #note {
+        top: 17%;
+        text-shadow: 0 2px 6px #000;
+        background: #091617d4;
+        padding: 0.5rem 1rem;
+        border-radius: 4px;
+        width: max-content;
+        pointer-events: none;
+      }
+      kbd {
+        font: 15px Sans;
+        border-radius: 3px;
+        border: 1px solid var(--line);
+        padding: 1px 6px;
+        color: var(--g);
+        background: #10171890;
+      }
+      #help {
+        font-size: 16px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      #dialog,
+      #veil {
+        background: #09101299;
+        display: grid;
+        place-items: center;
+        z-index: 3;
+        touch-action: pan-y;
+      }
+      section {
+        width: min(450px, 94vw);
+        max-height: 92dvh;
+        overflow: auto;
+        touch-action: pan-y;
+        background: linear-gradient(142deg, #203232 0%, #111b20 68%);
+        padding: 23px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        box-shadow: 0 15px 65px #0008;
+      }
+      section * {
+        touch-action: pan-y;
+      }
+      section p {
+        color: #c3d1c9;
+        font: 17px/1.4 Sans;
+        margin: 0.7em 0 1em;
+      }
+      .row {
+        border-top: 1px solid var(--line);
+        padding: 0.56em 0;
+        gap: 8px;
+      }
+      .row span {
+        flex: 1;
+      }
+      .row button {
+        font-size: 16px;
+        padding: 0.39em 0.62em;
+      }
+      .row small {
+        display: block;
+        color: #a6c8c0;
+      }
+      .belt {
+        margin: 1em 0;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      #close {
+        width: 100%;
+        margin-top: 0.7em;
+      }
+      #veil {
+        background: radial-gradient(ellipse at 50% 30%, #273b3b, #0c1317 70%);
+        text-align: center;
+        z-index: 5;
+      }
+      #veil h2 {
+        margin: 0.44em 0;
+        font: clamp(26px, 4vw, 55px) Display;
+      }
+      #veil progress {
+        width: min(330px, 74vw);
+        height: 3px;
+        appearance: none;
+        border: 0;
+        background: #ffffff20;
+      }
+      progress::-webkit-progress-bar {
+        background: #fff2;
+      }
+      progress::-webkit-progress-value {
+        background: var(--g);
+      }
+      #veil p {
+        font-size: 16px;
+        color: #b8c5c3;
+        margin-top: 12px;
+        max-width: 80vw;
+      }
+      #escape {
+        position: absolute;
+        top: 20px;
+        right: 20px;
+      }
+      #stick,
+      #tap {
+        display: none;
+        position: fixed;
+        bottom: 80px;
+        border-radius: 100%;
+        touch-action: none;
+        background: #19190f44;
+        border: 1px solid #ffe6aa95;
+      }
+      #stick {
+        width: 118px;
+        height: 118px;
+        left: 26px;
+      }
+      #stick b {
+        position: absolute;
+        inset: 36px;
+        border-radius: 100%;
+        background: #ffedc433;
+        border: 1px solid var(--g);
+      }
+      #tap {
+        right: 25px;
+        bottom: 92px;
+        width: 62px;
+        height: 62px;
+        font: 23px Serif;
+      }
+      @media (pointer: coarse), (max-width: 730px) {
+        #stick,
+        #tap {
+          display: block;
+        }
+        #help {
+          display: none;
+        }
+        #rose {
+          display: none;
+        }
+        #options button {
+          gap: 4px;
+          padding: 0.48em 0.5em;
+          font-size: 15px;
+        }
+        #options {
+          gap: 5px;
+        }
+        #where svg {
+          width: 29px;
+        }
+        h1 {
+          font-size: 19px;
+        }
+        #where {
+          gap: 7px;
+        }
+        .over {
+          font-size: 12px;
+          letter-spacing: 1px;
+        }
+        #room {
+          font-size: 16px;
+        }
+        #action {
+          font-size: 17px;
+        }
+        #say {
+          bottom: 6%;
+          font-size: 18px;
+        }
+        #note {
+          top: 22%;
+          font-size: 15px;
+        }
+        header {
+          align-items: flex-start;
+        }
+        footer {
+          bottom: 17px;
+        }
+      }
+      @media (max-width: 610px) {
+        header {
+          flex-wrap: wrap;
+          row-gap: 8px;
+        }
+        #where {
+          width: 100%;
+        }
+        #options {
+          margin-left: 3px;
+        }
+        #atlas {
+          position: fixed;
+          top: 20px;
+          right: 4vw;
+        }
+        #say {
+          bottom: 23%;
+        }
+        #action {
+          top: 55%;
+        }
+      }
+      @media (max-height: 500px) {
+        #stick {
+          bottom: 40px;
+          height: 96px;
+          width: 96px;
+        }
+        #stick b {
+          inset: 28px;
+        }
+        #tap {
+          bottom: 62px;
+        }
+        #action {
+          top: 56%;
+        }
+        section {
+          padding: 14px;
+        }
+        #note {
+          top: 23%;
+        }
+        #say {
+          max-width: 55vw;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world" tabindex="0" aria-label="Ortsbesuch"></canvas>
+    <div id="shade"></div>
+    <header>
+      <div id="where">
+        <svg viewBox="0 0 48 56" fill="none" stroke="currentColor" stroke-width="1.6">
+          <path
+            d="M24 2 46 28 24 54 2 28Z M24 8 41 28 24 48 7 28Z M12 30 24 18 36 30M16 27V36H32V27M22 36V30H26V36"
+          ></path>
+        </svg>
+        <div>
+          <span class="over" id="region"></span>
+          <h1 id="title"></h1>
+        </div>
+      </div>
+      <div id="options">
+        <button id="clock">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <circle cx="12" cy="12" r="5" />
+            <path d="M12 1V5M12 19V23M1 12H5M19 12H23M4 4L7 7M17 17L20 20M4 20L7 17M17 7L20 4" /></svg
+          ><span></span>
+        </button>
+        <button id="bag">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M8 6V3H16V6M4 7H20V21H4ZM4 10Q12 17 20 10M11 12H13V16H11Z" /></svg
+          ><span></span>
+        </button>
+        <button id="atlas">← Karte</button>
+      </div>
+    </header>
+    <div id="rose"></div>
+    <div id="dot"></div>
+    <button id="action" hidden><kbd>E</kbd><span></span></button>
+    <div id="say" hidden></div>
+    <div id="note" role="status" hidden></div>
+    <footer>
+      <div>
+        <span class="over" id="area"></span>
+        <div id="room"></div>
+      </div>
+      <div id="help">
+        <kbd>WASD</kbd> Gehen　<kbd>E</kbd> Interagieren　<kbd>I</kbd> Gepäck　<kbd>T</kbd> Zeit
+      </div>
+    </footer>
+    <div id="stick"><b></b></div>
+    <button id="tap">E</button>
+    <div id="dialog" hidden>
+      <section>
+        <div id="content"></div>
+        <button id="close" class="primary">Zurück</button>
+      </section>
+    </div>
+    <div id="veil">
+      <button id="escape">← Karte</button>
+      <div>
+        <span class="over">Aventurien · Ortsbesuch</span>
+        <h2 id="town">Unterwegs</h2>
+        <progress max="100" value="2"></progress>
+        <p id="loading">Häuser und Bewohner werden zugeordnet</p>
+      </div>
+    </div>
+    <script>
+      /*VISIT*/
+    </script>
+  </body>
+</html>

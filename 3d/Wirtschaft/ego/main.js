@@ -1,0 +1,671 @@
+import {
+  Engine,
+  Scene,
+  FreeCamera,
+  V,
+  C,
+  HighlightLayer,
+  createSurfaces,
+  stream,
+  library,
+  walker,
+  atmosphere,
+} from './kit.js'
+import { Households, relative } from './people.js'
+import { citizens } from './cast.js'
+import { arrivals } from './freight.js'
+import { landscape } from './terrain.js'
+import { GOODS, goods } from '../AventuriaWorldData.ts'
+import { footfall } from './footsteps.js'
+const $ = (q) => document.querySelector(q),
+  canvas = $('#world'),
+  veil = $('#veil'),
+  dialog = $('#dialog')
+const { PI, sin, min, max, abs, hypot, floor } = Math
+const clip = (t, a, b) => min(b, max(a, t))
+const offset = Number(new URLSearchParams(location.search).get('offset')) || 0
+const address = location.protocol === 'file:' ? '*' : location.origin
+const pending = new Map()
+let seq = 0
+addEventListener('message', (e) => {
+  if (e.source !== parent || (address !== '*' && e.origin !== address) || e.data?.type !== 'tour-result')
+    return
+  const { result, error, token } = e.data,
+    p = pending.get(token)
+  if (!p) return
+  pending.delete(token)
+  if (error) p.reject(Error(error))
+  else p.resolve(result)
+})
+function request(visit) {
+  return new Promise((resolve, reject) => {
+    const token = ++seq
+    pending.set(token, { resolve, reject })
+    parent.postMessage({ type: 'tour', token, visit }, address)
+  })
+}
+function leave() {
+  document.exitPointerLock?.()
+  parent.postMessage({ type: 'tour', visit: { cmd: 'exit' } }, address)
+}
+$('#escape').onclick = leave
+const pad = (x) => ('0' + floor(x)).slice(-2)
+const clock = (t) => pad(t / 60) + '∶' + pad(t % 60)
+const fmt = (n) => n.toLocaleString('de-DE', { maximumFractionDigits: 2 })
+let toastTimer
+function toast(text, ms = 3500) {
+  clearTimeout(toastTimer)
+  $('#note').textContent = text
+  $('#note').hidden = false
+  toastTimer = setTimeout(() => ($('#note').hidden = true), ms)
+}
+function audio() {
+  let ctx,
+    step = 0,
+    muted = false
+  const buffers = {}
+  return {
+    enable() {
+      if (muted) return
+      if (!ctx && window.AudioContext) ctx = new AudioContext()
+      if (ctx?.state === 'suspended') ctx.resume().catch(() => {})
+    },
+    toggle() {
+      muted = !muted
+      return muted
+    },
+    get muted() {
+      return muted
+    },
+    step(surface) {
+      if (!ctx || muted) return
+      const i = surface + (step++ % 8)
+      if (!buffers[i]) {
+        const data = footfall(ctx.sampleRate, surface === 'oak', step % 8)
+        const buf = ctx.createBuffer(1, data.length, ctx.sampleRate)
+        buf.copyToChannel(data, 0)
+        buffers[i] = buf
+      }
+      const b = ctx.createBufferSource(),
+        g = ctx.createGain()
+      g.gain.value = 0.18
+      b.buffer = buffers[i]
+      b.connect(g)
+      g.connect(ctx.destination)
+      b.start()
+    },
+  }
+}
+async function start() {
+  if (parent === window) {
+    location.replace('./Aventurien.html')
+    return
+  }
+  let { state, hero, day } = await request({ cmd: 'enter' })
+  const site = state.site
+  $('#town').textContent = $('#title').textContent = site.name
+  $('#region').textContent = site.region.name + ' · ' + site.kind
+  const engine = new Engine(canvas, false, {
+    alpha: false,
+    stencil: true,
+    powerPreference: 'high-performance',
+  })
+  if (engine.webGLVersion < 2) throw Error('Diese Ansicht benötigt WebGL 2.')
+  const fast =
+    /swiftshader|llvmpipe/i.test(engine.getGlInfo()?.renderer || '') ||
+    navigator.hardwareConcurrency <= 4 ||
+    matchMedia('(pointer:coarse)').matches
+  const scene = new Scene(engine)
+  scene.collisionsEnabled = true
+  scene.useRightHandedSystem = true
+  scene.skipPointerMovePicking = true
+  scene.gravity = new V(0, -9.81, 0)
+  const camera = new FreeCamera('Ego', new V(4.1, 1.58, 2), scene)
+  camera.inputs.clear()
+  camera.minZ = 0.036
+  camera.maxZ = 175
+  const resize = () => {
+    const area = innerWidth * innerHeight
+    engine.setHardwareScalingLevel(
+      1 / min(devicePixelRatio, 1.7, Math.sqrt((fast ? 580000 : 2250000) / area)),
+    )
+    engine.resize()
+    camera.fov = innerWidth < innerHeight ? 1.38 : 1.074
+  }
+  resize()
+  addEventListener('resize', resize)
+  const light = atmosphere(scene, camera, fast)
+  const halo = new HighlightLayer('Interaktion', scene, {
+    blurHorizontalSize: 0.56,
+    blurVerticalSize: 0.56,
+    mainTextureRatio: 0.5,
+  })
+  const surfaces = createSurfaces(scene, fast)
+  const people = new Households(state, __KIT__.sockets)
+  const kit = await library(
+    scene,
+    { parts: __KIT__.models.map((kind) => ({ kind })) },
+    surfaces,
+    (f) => {
+      $('progress').value = 5 + 64 * f
+      $('#loading').textContent = 'Fachwerk und Einrichtung · ' + Math.round(100 * f) + ' %'
+    },
+  )
+  const opened = new Set(state.opened)
+  const blocks = stream(scene, kit, light, people, opened)
+  const land = landscape(scene, surfaces, light, kit, state, people, fast)
+  const move = walker(scene, camera, blocks.local, land.relief, land.limit)
+  const freight = arrivals(scene, kit, light, land.relief)
+  const sound = audio()
+  $('progress').value = 73
+  $('#loading').textContent =
+    fmt(site.population) + ' Bewohner · ' + fmt(people.homes.length) + ' Häuser'
+  const cast = await citizens(scene, people, light.shadow, surfaces, land.relief, fast)
+  move.reset(2.46, -2.94, -0.042, 0.615, 0.135)
+  let target = null,
+    elapsed = 0,
+    seconds = 0,
+    waiting = false,
+    speed = 1,
+    busy = false,
+    reset = true,
+    closing = false
+  const now = () => (hero.minute + elapsed) % 1440
+  const key = move.keys
+  function aim(actor) {
+    if (actor?.taken) actor = null
+    if (target !== actor) {
+      for (const m of target?.meshes || []) if (!m.isDisposed()) halo.removeMesh(m)
+      target = actor
+      for (const m of actor?.meshes || []) halo.addMesh(m, new C(0.96, 0.565, 0.103))
+    }
+    $('#action').hidden = !actor || !dialog.hidden
+    if (!actor) return
+    const p = actor.person
+    $('#action span').textContent = p
+      ? p.name + (p.trade && p.clip === 'Work' ? ' · Handeln' : ' ansprechen')
+      : actor.kind === 'DoorLeaf'
+        ? actor.to
+          ? 'Tür schließen'
+          : 'Tür öffnen'
+        : actor.kind === 'Fracht'
+          ? actor.title
+          : actor.lid
+            ? 'Truhe öffnen'
+            : 'Münzbeutel nehmen'
+  }
+  function scan() {
+    const hit = scene.pickWithRay(
+      camera.getForwardRay(3.35),
+      (m) => m.isEnabled() && !!m.metadata?.ray,
+      false,
+    )
+    aim(hit?.pickedMesh?.metadata?.target)
+  }
+  function update() {
+    $('#clock span').textContent = 'Tag ' + (day + offset) + ' · ' + clock(now())
+    $('#bag span').textContent = fmt(hero.money) + ' K'
+  }
+  function redraw(data) {
+    const changed = data.day !== day
+    day = data.day
+    hero = data.hero
+    if (data.state) {
+      state = data.state
+      for (const id of state.opened) opened.add(id)
+      for (let i = 0; i < people.people.length; i++) people.people[i].wallet = state.residents[i].wallet
+    }
+    if (changed)
+      toast(
+        'Tag ' +
+          (day + offset) +
+          ' · ' +
+          state.deliveries.length +
+          ' Lieferungen · ' +
+          fmt(state.treasury) +
+          ' K in der Ortskasse',
+      )
+    if (data.note) toast(data.note)
+    update()
+  }
+  // Serialize requests, especially a purchase immediately before midnight.
+  let chain = Promise.resolve()
+  function transact(cmd, extra = {}) {
+    const job = async () => {
+      waiting = true
+      const delta = elapsed
+      try {
+        const data = await request({ cmd, elapsed: delta, ...extra })
+        elapsed = max(0, elapsed - delta)
+        redraw(data)
+        return data
+      } finally {
+        waiting = false
+      }
+    }
+    const done = chain.then(job)
+    chain = done.catch((e) => toast(e.message))
+    return done
+  }
+  const close = () => {
+    dialog.hidden = true
+    move.stop()
+    canvas.focus()
+  }
+  function show(html) {
+    document.exitPointerLock?.()
+    $('#content').onclick = null
+    move.stop()
+    aim(null)
+    $('#content').innerHTML = html
+    dialog.hidden = false
+  }
+  $('#close').onclick = close
+  dialog.onclick = (e) => {
+    if (e.target === dialog) close()
+  }
+  const row = (a, b) => '<div class="row"><span>' + a + '</span>' + b + '</div>'
+  function inventory() {
+    show(
+      '<span class="over">Reisegepäck · ' +
+        fmt(hero.money) +
+        ' K</span><h2>Handelswaren</h2><p>Diese Waren kannst du an anderen Marktständen verkaufen.</p>' +
+        (goods
+          .filter((g) => hero.cargo[g])
+          .map((g) => row(GOODS[g][0], hero.cargo[g] + ' ' + GOODS[g][1]))
+          .join('') || '<p>Deine Tasche ist leer.</p>') +
+        '<span class="over">Ortsbuch · ' +
+        site.name +
+        '</span>' +
+        row('Einwohner / Häuser', fmt(site.population) + ' / ' + fmt(people.homes.length)) +
+        row('Ortskasse', fmt(state.treasury) + ' K') +
+        row('Heute eingetroffen', state.deliveries.length + ' Lieferungen') +
+        '<p>WASD zum Gehen, Umschalt zum Laufen, Mausklick zum Umsehen. Mit E sprichst du Personen an und öffnest Türen. Auf dem Handy links laufen und rechts wischen.</p><button id="mute">Schritte · ' +
+        (sound.muted ? 'Aus' : 'An') +
+        '</button>',
+    )
+    $('#mute').onclick = () => {
+      sound.toggle()
+      inventory()
+    }
+  }
+  function hours() {
+    show(
+      '<span class="over">Tag ' +
+        (day + offset) +
+        ' · ' +
+        clock(now()) +
+        ' Uhr</span><h2>Zeit verstreichen lassen</h2><p>Beim Warten läuft die Wirtschaft weiter. Die nächste Tagesabrechnung erfolgt um Mitternacht.</p>' +
+        '<div class="belt">' +
+        [
+          [427, 'Aufstehen'],
+          [568, 'Markt'],
+          [1118, 'Abendessen'],
+          [1304, 'Treppenaufgang'],
+          [1340, 'Nachtruhe'],
+        ]
+          .map(
+            ([m, label]) => '<button data-minute="' + m + '">' + label + ' · ' + clock(m) + '</button>',
+          )
+          .join('') +
+        '</div><div class="over">Zeitfluss</div><div class="belt">' +
+        [0, 1, 6, 24]
+          .map(
+            (s) =>
+              '<button class="' +
+              (speed === s ? 'primary' : '') +
+              '" data-speed="' +
+              s +
+              '">' +
+              (s ? s + '×' : 'Pause') +
+              '</button>',
+          )
+          .join('') +
+        '</div>',
+    )
+    for (const el of dialog.querySelectorAll('[data-speed]'))
+      el.onclick = () => {
+        speed = +el.dataset.speed
+        close()
+      }
+    for (const el of dialog.querySelectorAll('[data-minute]'))
+      el.onclick = async () => {
+        if (busy) return
+        busy = true
+        try {
+          await chain
+          const skip = (+el.dataset.minute - now() + 1440) % 1440
+          if (elapsed + skip > 1440) await transact('clock')
+          elapsed += skip
+          await transact('clock')
+          reset = true
+          close()
+        } finally {
+          busy = false
+        }
+      }
+  }
+  function trade(p) {
+    const choices =
+      p.job === 'weave'
+        ? ['cloth', 'wool', 'rope']
+        : [
+            'bread',
+            'beer',
+            'cloth',
+            'wool',
+            'rope',
+            'herbs',
+            'provisions',
+            'milk',
+            'tools',
+            'fruit',
+            'meat',
+            'timber',
+          ]
+    const offer = [...new Set(choices.concat(p.job === 'weave' ? [] : Object.keys(hero.cargo)))].filter(
+      (g) => GOODS[g],
+    )
+    show(
+      '<span class="over">' +
+        p.profession.name +
+        ' · ' +
+        fmt(hero.money) +
+        ' K</span><h2>' +
+        p.name +
+        '</h2><p>Je Einheit in Kreuzern · Bestand in ' +
+        site.name +
+        '</p>' +
+        offer
+          .map((g) => {
+            const price = Math.max(1, Math.round(state.prices[g])),
+              bid = Math.max(1, floor(state.prices[g] * 0.68)),
+              q = floor(state.stock[g]),
+              owned = hero.cargo[g] || 0
+            return row(
+              GOODS[g][0] + '<small>' + fmt(q) + ' ' + GOODS[g][1] + ' · dabei ' + owned + '</small>',
+              '<button data-buy="' +
+                g +
+                '" ' +
+                (q < 1 || price > hero.money ? 'disabled' : '') +
+                '>Kauf ' +
+                price +
+                '</button><button data-sell="' +
+                g +
+                '" ' +
+                (!owned || state.treasury < bid ? 'disabled' : '') +
+                '>Verkauf ' +
+                bid +
+                '</button>',
+            )
+          })
+          .join(''),
+    )
+    $('#content').onclick = async (e) => {
+      const { buy, sell } = e.target.dataset
+      if (!(buy || sell) || busy) return
+      busy = true
+      try {
+        await transact(buy ? 'buy' : 'sell', { person: p.id, good: buy || sell })
+        if (!dialog.hidden && $('#content').querySelector('[data-buy]')) trade(p)
+      } finally {
+        busy = false
+      }
+    }
+  }
+  let sayTimer
+  function talk(p) {
+    const phrase =
+      p.clip === 'Sleep'
+        ? 'Zzz …'
+        : p.clip === 'Sit'
+          ? 'Setz dich zu uns, solange die Suppe heiß ist.'
+          : p.child
+            ? p.friends.length
+              ? 'Ich spiele mit ' +
+                p.friends[0].name +
+                '. ' +
+                (p.group.it === p ? 'Jetzt bin ich dran!' : 'Wir spielen Fangen.')
+              : 'Ich sammle bunte Steine am Weg.'
+            : p.clip === 'Walk'
+              ? 'Ich bin unterwegs. Wir reden später.'
+              : p.clip === 'Work'
+                ? {
+                    herb: 'Ich binde die Minze, bevor die Sonne ihr den Duft nimmt.',
+                    join: 'Der Stuhl hier ist aus einem Ast der alten Eiche.',
+                    field: 'Der Wind steht gut für die Ernte.',
+                    herder: 'Das Gatter muss nachher wieder zu sein.',
+                  }[p.job] || 'Meine Schicht endet um ' + p.profession.end + ' Uhr.'
+                : 'Sei gegrüßt in ' + site.name + '!'
+    $('#say').textContent = p.name + ' · ' + phrase
+    $('#say').hidden = false
+    clearTimeout(sayTimer)
+    sayTimer = setTimeout(() => ($('#say').hidden = true), 4500)
+  }
+  async function use() {
+    if (!dialog.hidden || busy || closing) return
+    scan()
+    const a = target
+    if (!a) {
+      toast('Blicke auf eine Person, eine Tür oder eine Truhe.')
+      return
+    }
+    if (a.person?.delivery) {
+      toast(a.person.consignment.note)
+      return
+    }
+    if (a.person) {
+      if (a.person.trade && a.person.clip === 'Work') trade(a.person)
+      else talk(a.person)
+      return
+    }
+    if (a.kind === 'Fracht') {
+      toast(a.note)
+      return
+    }
+    if (a.kind === 'DoorLeaf') {
+      a.auto = false
+      a.to = 1 - a.to
+      blocks.doors.set(a.token, a.to)
+      return
+    }
+    busy = true
+    try {
+      const reply = await transact('loot', { person: a.owner.id, box: a.boxType })
+      if (!reply.receipt) return
+      aim(null)
+      a.taken = true
+      a.box.setEnabled(false)
+      if (a.lid) a.to = 1
+      else a.root.setEnabled(false)
+    } finally {
+      busy = false
+    }
+  }
+  $('#atlas').onclick = async () => {
+    if (closing) return
+    closing = true
+    move.stop()
+    try {
+      await transact('clock')
+      leave()
+    } catch (e) {
+      closing = false
+      toast(e.message)
+    }
+  }
+  $('#action').onclick = $('#tap').onclick = use
+  $('#bag').onclick = inventory
+  $('#clock').onclick = hours
+  addEventListener('keydown', (e) => {
+    if (e.repeat || !veil.hidden) return
+    if (e.code === 'Escape') {
+      if (!dialog.hidden) close()
+      return
+    }
+    if (!dialog.hidden) return
+    if (e.code === 'KeyE') use()
+    else if (e.code === 'KeyT') hours()
+    else if (e.code === 'KeyI') inventory()
+    else key.add(e.code)
+  })
+  addEventListener('keyup', (e) => key.delete(e.code))
+  addEventListener('blur', move.stop)
+  addEventListener('pointerdown', sound.enable, true)
+  let startX, startY, drag
+  canvas.onpointerdown = (e) => {
+    canvas.focus()
+    drag = e.pointerId
+    startX = e.clientX
+    startY = e.clientY
+    if (e.pointerType === 'mouse' && canvas.requestPointerLock && !document.pointerLockElement) {
+      try {
+        canvas.requestPointerLock()?.catch(() => {})
+      } catch {}
+    } else canvas.setPointerCapture(e.pointerId)
+  }
+  addEventListener('pointermove', (e) => {
+    if (!dialog.hidden) return
+    if (document.pointerLockElement === canvas) move.look(e.movementX, e.movementY)
+    else if (drag === e.pointerId) {
+      const scale = e.pointerType === 'mouse' ? 1 : 1.7
+      move.look((e.clientX - startX) * scale, (e.clientY - startY) * scale)
+      startX = e.clientX
+      startY = e.clientY
+    }
+  })
+  canvas.onpointerup = canvas.onpointercancel = () => {
+    drag = null
+  }
+  const stick = $('#stick')
+  function joystick(e) {
+    if (!stick.hasPointerCapture(e.pointerId)) return
+    const r = stick.getBoundingClientRect(),
+      x = e.clientX - r.left - r.width / 2,
+      y = e.clientY - r.top - r.height / 2
+    const scale = max(r.width * 0.29, hypot(x, y))
+    move.joy(x / scale, -y / scale)
+    $('#stick b').style.transform = 'translate(' + (x / scale) * 28 + 'px,' + (y / scale) * 28 + 'px)'
+  }
+  stick.onpointerdown = (e) => {
+    stick.setPointerCapture(e.pointerId)
+    joystick(e)
+  }
+  stick.onpointermove = joystick
+  stick.onlostpointercapture = () => {
+    move.joy(0, 0)
+    $('#stick b').style.transform = ''
+  }
+  function tick(dt) {
+    seconds += dt
+    if (dialog.hidden && !busy && !closing && !waiting) {
+      elapsed += dt * speed
+      if (elapsed >= 5 || hero.minute + elapsed >= 1440) transact('clock').catch(() => {})
+      move.step(dt, sound.step)
+    }
+    const t = now(),
+      x = move.pos.x,
+      n = -move.pos.z
+    const night = clip(0.5 - sin(((t - 389) * PI) / 720) * 2.65, 0, 1)
+    blocks.update(x, n, fast, move.yaw)
+    const house = blocks.local(x, n),
+      floorUp = move.pos.y > 1.61
+    const r = house && relative(house, x, n)
+    land.stream(x, n)
+    land.update(night, t)
+    people.advance(t, dialog.hidden ? dt * speed : 0, x, n, reset)
+    reset = false
+
+    blocks.animate(dt, night, house)
+    freight.run(state, t, x, n)
+    cast.update(x, n, house, freight.pool)
+    light.illuminate(seconds, blocks.lamps, move.pos, night, t, !!house)
+    if (dialog.hidden) scan()
+    update()
+    const parcel = land.plotAt(x, n)
+    const rural =
+      abs(x) > abs(state.plots[0].workerSpawn.x) - 9 || abs(n) > abs(state.plots[0].workerSpawn.x) * 1.3
+    $('#area').textContent = house
+      ? floorUp
+        ? 'Obergeschoss'
+        : 'Erdgeschoss'
+      : parcel || rural
+        ? 'Umland'
+        : site.name
+    $('#room').textContent = house
+      ? r.x > 8 && r.n > 2 && r.n < 6
+        ? 'Treppe'
+        : floorUp
+          ? r.x < 4
+            ? 'Schlafkammer'
+            : 'Oberstube'
+          : r.x < 4
+            ? 'Küche'
+            : 'Haus von ' + house.people[0].name
+      : parcel
+        ? parcel.kind + ' · ' + fmt((parcel.width * parcel.depth) / 10000) + ' ha'
+        : rural
+          ? 'Feldweg'
+          : hypot(x, n) < 12
+            ? 'Marktplatz'
+            : abs(x) < 2
+              ? 'Handelsweg'
+              : 'Gassen'
+    $('#rose').textContent = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'][
+      ((Math.round((move.yaw * 4) / PI) % 8) + 8) % 8
+    ]
+  }
+  $('progress').value = 87
+  $('#loading').textContent = 'Licht, Vegetation und Gassen'
+  tick(0)
+  scene.render()
+  await scene.whenReadyAsync()
+  scene.render()
+  veil.hidden = true
+  canvas.focus()
+  if (
+    ['127.0.0.1', 'localhost'].includes(location.hostname) &&
+    new URLSearchParams(parent.location.search).has('pruefung')
+  )
+    window.pruefung = {
+      engine,
+      scene,
+      light,
+      camera,
+      people,
+      blocks,
+      freight,
+      cast,
+      land,
+      move,
+      tick,
+      use,
+      transact,
+      get state() {
+        return state
+      },
+      get target() {
+        return target
+      },
+      get hero() {
+        return hero
+      },
+      set time(value) {
+        hero.minute = value
+        elapsed = 0
+        speed = 0
+        reset = true
+        tick(0)
+      },
+    }
+  engine.runRenderLoop(() => {
+    if (document.hidden) return
+    tick(min(0.12, engine.getDeltaTime() * 0.001))
+    scene.render()
+  })
+}
+start().catch((e) => {
+  console.error(e)
+  $('#loading').textContent = e.message
+  veil.hidden = false
+})

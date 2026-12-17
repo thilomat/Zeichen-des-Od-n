@@ -144,7 +144,7 @@ export function openVillage(canvas: HTMLCanvasElement, show: (s: string) => void
     root?.dispose()
     root = new TransformNode(state.site.id, scene)
     scene.metadata = { economy: state }
-    core = 11 + Math.ceil(Math.sqrt(state.residents.length)) * 3.2
+    core = 10 + Math.max(...state.residents.map((r) => Math.max(Math.abs(r.home.x), Math.abs(r.home.z))))
     extent = Math.max(
       core,
       ...state.plots.map((p) => Math.max(Math.abs(p.x) + p.width / 2, Math.abs(p.z) + p.depth / 2)),
@@ -249,26 +249,31 @@ export function openVillage(canvas: HTMLCanvasElement, show: (s: string) => void
       const job = jobs.find((j) => j.id === p.job)
       const label = p.name + ' · ' + (job?.name ?? 'Kind') + ' · ' + p.wallet + ' K · ' + p.bedId
       const { x, z } = p.home
-      // Paired gables and shaded eaves identify sleeping places on the planning model.
-      const walls: number[] = [],
-        roof: number[] = []
-      const quad = (t: number[], a: number[], b: number[], c: number[], d: number[]) =>
-        t.push(...a, ...c, ...b, ...a, ...d, ...c)
-      for (const k of [-1, 1]) {
-        quad(walls, [k, 0.09, -1.47], [k, 1.3, -1.47], [k, 1.3, 1.47], [k, 0.09, 1.47])
-        quad(walls, [-1, 0.09, k * 1.47], [-1, 1.3, k * 1.47], [1, 1.3, k * 1.47], [1, 0.09, k * 1.47])
-        walls.push(-1, 1.29, k * 1.47, 1, 1.29, k * 1.47, 0, 2.48, k * 1.47)
-        quad(roof, [0, 2.54, -1.66], [k * 1.22, 1.13, -1.66], [k * 1.22, 1.13, 1.66], [0, 2.54, 1.66])
+      if (p.slot === 0) {
+        const household = state.residents.filter((r) => r.home.index === p.home.index)
+        const info = household.map((r) => r.name + ' · ' + r.wallet + ' K').join(' / ')
+        // Paired gables and shaded eaves identify sleeping places on the planning model.
+        const walls: number[] = [],
+          roof: number[] = []
+        const quad = (t: number[], a: number[], b: number[], c: number[], d: number[]) =>
+          t.push(...a, ...c, ...b, ...a, ...d, ...c)
+        for (const k of [-1, 1]) {
+          quad(walls, [k, 0.09, -1.47], [k, 1.3, -1.47], [k, 1.3, 1.47], [k, 0.09, 1.47])
+          quad(walls, [-1, 0.09, k * 1.47], [-1, 1.3, k * 1.47], [1, 1.3, k * 1.47], [1, 0.09, k * 1.47])
+          walls.push(-1, 1.29, k * 1.47, 1, 1.29, k * 1.47, 0, 2.48, k * 1.47)
+          quad(roof, [0, 2.54, -1.66], [k * 1.22, 1.13, -1.66], [k * 1.22, 1.13, 1.66], [0, 2.54, 1.66])
+        }
+        patch(x + 0.55, z - 0.46, 0.08, 2.92, 3.8, '#473f30')
+        const angle = Math.PI / 2
+        const base = relief(p.bedId, walls, '#e1c298', info, household, x, z)
+        const top = relief('Dach', roof, p.child ? '#d68354' : '#8d503d', info, household, x, z)
+        top.rotation.y = base.rotation.y = angle
+        for (const m of [top, base]) m.scaling.set(4, 2, 3.4)
       }
-      patch(x + 0.55, z - 0.46, 0.08, 2.92, 3.8, '#473f30')
-      const angle = Math.sin(x * 0.67 + z * 0.5) * 0.11
-      const base = relief(p.bedId, walls, '#e1c298', label, p, x, z)
-      const top = relief('Dach', roof, p.child ? '#d68354' : '#8d503d', label, p, x, z)
-      top.rotation.y = base.rotation.y = angle
       // Flat facets for each plane, with two-sided lighting in this miniature.
       mat('#e1c298').twoSidedLighting = true
       mat(p.child ? '#d68354' : '#8d503d').twoSidedLighting = true
-      const pt = p.workplace && p.onShift ? p.workplace : { x: x + 1.6, z }
+      const pt = p.workplace && p.onShift ? p.workplace : { x: x + 1.6 + p.slot, z: z - 5 * p.home.face }
       const tint = job ? shades[job.sector - 1] : '#fff1d2'
       const h = p.child ? 1.05 : 1.55
       pin(p.id, pt.x, pt.z, h, 0.49, tint, label, p)
@@ -283,7 +288,7 @@ export function openVillage(canvas: HTMLCanvasElement, show: (s: string) => void
       )
       const seat = new TransformNode(p.seatId, scene)
       seat.parent = root
-      seat.position.set(x, 0.47, z + 1.63)
+      seat.position.set(x + p.home.face * (-2.57 - p.slot * 1.038), 0.46, z - 1.961 * p.home.face)
       seat.metadata = p
     }
     const incoming = state.shipments.filter((c) => c.to === state.site.id)

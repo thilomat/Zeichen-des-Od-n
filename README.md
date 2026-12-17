@@ -10,7 +10,9 @@ in Lyrgach seine Visionsqueste bestehen will. Der Weg führt durch Weiden, das S
 
 Die 3D-Fassung hat einen eigenen Spielstand auf diesem Gerät. Sie startet direkt im Browser mit WebGL 2 oder WebGPU. Unter Einstellungen kannst du „Leistung“ wählen. In Tannhag kommst du durch Alvas Kräuterstube westlich des Brunnens in die Webergasse. Tippe dort auf die Uhr, um die Schritte leiser zu stellen oder auszuschalten. [Mitwirkende und Lizenzen der 3D-Fassung](3d/Hinweise.txt)
 
-**Aventurien · Handel & Wandel** lässt sich im Spielmenü des 3D-Hauptspiels öffnen. Der Markt in Lowangen und die Webergasse in Tannhag verwenden die Daten der laufenden Kampagne. In der [separaten Wirtschaftskarte](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien.html) kannst du die Zeit auch selbst vorlaufen lassen, ohne deinen Spielstand zu verändern.
+**Aventurien · Handel & Wandel** lässt sich im Spielmenü des 3D-Hauptspiels öffnen. Unter **Ort betreten** wechselst du in die Ego-Perspektive. Mit WASD gehst du, E interagiert, I öffnet die Tasche und T die Uhr. Auf dem Handy links laufen und rechts wischen. Der Markt in Lowangen und die Webergasse in Tannhag verwenden die Daten der laufenden Kampagne. In der [separaten Wirtschaftskarte](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien.html) kannst du die Zeit auch selbst vorlaufen lassen, ohne deinen Spielstand zu verändern.
+
+[Tannhag besuchen](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien.html?ort=tannhag) · [Lowangen besuchen](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien.html?ort=lowangen) · [Blender-Generator](3d/Wirtschaft/Siedlung.py)
 
 [TypeScript und Dokumentation](3d/Wirtschaft/) · [Quellpaket mit Testversion](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien-Wirtschaft.zip)
 

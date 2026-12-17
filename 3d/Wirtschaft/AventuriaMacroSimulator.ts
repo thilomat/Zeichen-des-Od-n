@@ -262,6 +262,7 @@ export function distribute(site: Site, seed = 1034) {
     free -= n
   }
   if (site.id === 'tannhag') for (const [, , job] of WEAVERS) if (job) reserve(job)
+  if (site.id === 'tannhag') reserve('weave')
   if (!city) {
     reserve('field', max(1, floor(adult * 0.32)))
     reserve('herder', max(1, floor(adult * 0.116)))
@@ -485,7 +486,30 @@ export class Settlement {
         commodities[k][2] * inside(1.48 - (0.48 * this.stock[k]) / this.target[k], 0.54, 1.65)
   }
 }
-export type Purchase = { day: number; id: string; good: Good; units: number; price: number }
+type Trade = {
+  day: number
+  id: string
+  good: Good
+  units: number
+  price: number
+  action?: 'buy' | 'sell'
+}
+export type Purchase =
+  | Trade
+  | { day: number; id: string; action: 'loot'; person: string; price: number; box: 'chest' | 'purse' }
+export function houseSite(index: number) {
+  // Quadrants share a market cross. Front doors face the nearest transverse street.
+  const quadrant = index % 4,
+    k = floor(index / 4),
+    ring = floor(sqrt(k)),
+    step = k - ring * ring
+  const col = step <= ring ? ring : step - ring - 1,
+    row = step <= ring ? step : ring
+  const face = quadrant < 2 ? 1 : -1
+  const x = (quadrant % 2 ? 1 : -1) * (7 + col * 13),
+    z = face * (10 + row * 20)
+  return { index, x, z, face }
+}
 type Options = { seed?: number; raidScale?: number }
 export class AventuriaMacroSimulator {
   seed: number
@@ -499,6 +523,66 @@ export class AventuriaMacroSimulator {
   shipments: Shipment[] = []
   events: TradeEvent[] = []
   ledger: Purchase[] = []
+  deliveries: Shipment[] = []
+  private wallets = new Map<string, { values: number[]; weights: number[] }>()
+  private opened = new Set<string>()
+  private settleWallets(s: Settlement) {
+    const accounts = this.wallets.get(s.site.id)
+    if (!accounts) return
+    const { values, weights } = accounts
+    const before = values.reduce((a, b) => a + b, 0),
+      delta = s.households - before
+    if (!delta) return
+    // Net gains are weighted by wages. Losses are proportional to current balances.
+    const share = delta > 0 ? weights : values,
+      total = share.reduce((a, b) => a + b, 0)
+    let sum = 0,
+      paid = 0
+    for (let i = 0; i < values.length; i++) {
+      sum += share[i]
+      const next = floor((delta * sum) / total)
+      values[i] += next - paid
+      paid = next
+    }
+  }
+  loot(id: string, person: string, box: 'chest' | 'purse') {
+    const key = person + '/' + box
+    if (this.opened.has(key) || !['chest', 'purse'].includes(box)) return false
+    const s = this.get(id)
+    const snapshot = this.activate(id),
+      i = snapshot.residents.findIndex((r) => r.id === person)
+    const owner = snapshot.residents[i]
+    if (!owner || owner.child || !owner.wallet) return false
+    if (!this.wallets.has(id))
+      this.wallets.set(id, {
+        values: snapshot.residents.map((r) => r.wallet),
+        weights: snapshot.residents.map((r) => (r.job ? jobs[byJob[r.job]].wage : 3)),
+      })
+    const price = min(
+      owner.wallet,
+      box === 'chest' ? max(1, floor(owner.wallet * 0.35)) : max(1, floor(owner.wallet * 0.12)),
+    )
+    this.wallets.get(id)!.values[i] -= price
+    s.households -= price
+    this.stats.externalCash -= price
+    this.opened.add(key)
+    this.ledger.push({ day: this.day, action: 'loot', person, box, id, price })
+    return true
+  }
+  sell(id: string, good: Good, units = 1) {
+    const s = this.get(id),
+      k = ix[good]
+    if (!resources.includes(k) || !Number.isSafeInteger(units) || units <= 0) return false
+    const price = max(1, floor(s.prices[k] * 0.68)) * units
+    if (!Number.isSafeInteger(price) || price > s.treasury) return false
+    s.treasury -= price
+    s.stock[k] += units
+    this.balance.sold[k] -= units
+    this.stats.externalCash -= price
+    this.ledger.push({ day: this.day, id, good, units, price, action: 'sell' })
+    s.quote()
+    return true
+  }
   stats = { arrived: 0, departed: 0, raids: 0, stolenValue: 0, trade: 0, wages: 0, externalCash: 0 }
   balance = {
     initial: empty(),
@@ -610,6 +694,7 @@ export class AventuriaMacroSimulator {
     s.turnover = sale
     s.households -= sale + levy
     s.treasury += sale + levy
+    this.settleWallets(s)
     s.quote()
   }
   private record(c: Shipment, kind: TradeEvent['kind'], units = c.units) {
@@ -617,6 +702,7 @@ export class AventuriaMacroSimulator {
     if (this.events.length > 320) this.events.splice(0, 120)
   }
   private transit() {
+    this.deliveries = []
     let write = 0
     for (const c of this.shipments) {
       if (!c.checked && this.day >= ceil((c.start + c.due) / 2)) {
@@ -643,6 +729,7 @@ export class AventuriaMacroSimulator {
         this.get(c.from).treasury += c.payment
         this.stats.trade += c.payment
         this.stats.arrived++
+        this.deliveries.push(c)
         this.record(c, 'Ankunft')
       } else this.shipments[write++] = c
     }
@@ -760,7 +847,13 @@ export class AventuriaMacroSimulator {
     const sim = new AventuriaMacroSimulator(data)
     for (const e of data.ledger) {
       sim.tick(e.day - sim.day)
-      if (!sim.buy(e.id, e.good, e.units, e.price)) throw Error('Ungültiger Buchungssatz')
+      const booked =
+        e.action === 'loot'
+          ? sim.loot(e.id, e.person, e.box)
+          : e.action === 'sell'
+            ? sim.sell(e.id, e.good, e.units)
+            : sim.buy(e.id, e.good, e.units, e.price)
+      if (!booked || sim.ledger.at(-1)?.price !== e.price) throw Error('Ungültiger Buchungssatz')
     }
     return sim.tick(data.day - sim.day)
   }
@@ -835,7 +928,9 @@ export class AventuriaMacroSimulator {
       coverage: s.coverage,
       plots,
       shipments,
-      residents: residentsOf(s, plots, hour),
+      deliveries: this.deliveries.filter((c) => c.to === id).map((c) => ({ ...c })),
+      opened: [...this.opened].filter((k) => k.startsWith(id + '/')),
+      residents: residentsOf(s, plots, hour, this.wallets.get(id)?.values),
     }
   }
 }
@@ -851,7 +946,12 @@ const substitutes = [
   ix.dried,
   ix.fruit,
 ]
-function residentsOf(s: Settlement, plots: ReturnType<typeof terrainPlan>, hour: number) {
+function residentsOf(
+  s: Settlement,
+  plots: ReturnType<typeof terrainPlan>,
+  hour: number,
+  balances?: number[],
+) {
   const { id, population } = s.site
   const fixed: ReadonlyArray<readonly [string, string, Job | null]> = id === 'tannhag' ? WEAVERS : []
   const byBed: (Job | null)[] = fixed.map((e) => e[2]),
@@ -878,8 +978,24 @@ function residentsOf(s: Settlement, plots: ReturnType<typeof terrainPlan>, hour:
     a.push(p)
     areas.set(p.job, a)
   }
-  const range = ceil(sqrt(population)),
-    used = new Map<Job, number>()
+  const used = new Map<Job, number>()
+  // Bed IDs stay stable. Children share an address with an adult, never with another child.
+  const beds: number[] = [],
+    adults: number[] = [],
+    kids: number[] = []
+  byBed.forEach((j, i) => (j ? adults : kids).push(i))
+  // Keep the trading quarter close to the central crossing in larger towns.
+  if (id === 'tannhag') {
+    const weaver = adults.findIndex((i) => byBed[i] === 'weave')
+    if (weaver >= 3) adults.splice(3, 0, adults.splice(weaver, 1)[0])
+  }
+  if (s.site.kind === 'Stadt') {
+    const priority = ['shop', 'weave', 'trader', 'inn'].map((j) => byBed.indexOf(j as Job))
+    const order = (x: number) => (priority.includes(x) ? priority.indexOf(x) : 5)
+    adults.sort((a, b) => order(a) - order(b))
+  }
+  adults.forEach((i, k) => (beds[i] = k < kids.length ? k * 2 : k + kids.length))
+  kids.forEach((i, k) => (beds[i] = k * 2 + 1))
   // Macro wallets are pooled per settlement. Allocate their integer balance by earning
   // weight; cumulative floors avoid losing even one Kreuzer during materialization.
   const weights = byBed.map((j) => (j ? jobs[byJob[j]].wage : 3))
@@ -891,11 +1007,9 @@ function residentsOf(s: Settlement, plots: ReturnType<typeof terrainPlan>, hour:
       bedId = special?.[0] ?? id + '/bed/' + i
     const rng = roll(hash(id + '#' + i)),
       name = special?.[1] ?? first[floor(rng() * first.length)] + ' ' + last[floor(rng() * last.length)]
-    const col = (i % range) - (range - 1) / 2,
-      row = floor(i / range) - (range - 1) / 2
-    // Leave two streets clear. Every bed and workplace has a stable world-space anchor.
-    const x = col * 5 + (col < 0 ? -2 : 2) + rng() * 0.65 - 0.325,
-      z = row * 5 + (row < 0 ? -2 : 2) + rng() * 0.8 - 0.4
+    const home = houseSite(floor(beds[i] / 2)),
+      slot = beds[i] % 2
+    const { x, z, face } = home
     const jobPlots = job ? areas.get(job) : null,
       seq = job ? (used.get(job) ?? 0) : 0
     if (job) used.set(job, seq + 1)
@@ -910,13 +1024,20 @@ function residentsOf(s: Settlement, plots: ReturnType<typeof terrainPlan>, hour:
       seatId: bedId.replace('/bed/', '/chair/'),
       child: !job,
       job,
-      wallet,
-      home: { x, z },
+      wallet: balances?.[i] ?? wallet,
+      home,
+      slot,
       onShift: !!job && workingAt(jobs[byJob[job]], hour),
       workplace: job
         ? plot
-          ? { ...plot.workerSpawn, z: plot.z + ((seq % 9) - 4) * min(0.55, plot.depth * 0.095) }
-          : { x: x + 2, z: z + 1.4 }
+          ? {
+              ...plot.workerSpawn,
+              x:
+                plot.workerSpawn.x +
+                Math.sign(plot.x) * min(plot.width * 0.75, floor(seq / jobPlots!.length / 7) * 1.6),
+              z: plot.z + ((floor(seq / jobPlots!.length) % 7) - 3) * min(1.35, plot.depth * 0.115),
+            }
+          : { x: x + face * (slot ? -1.86 : -3.27), z: z - face * 7.04 }
         : null,
       plotId: plot?.id,
     }

@@ -14,7 +14,10 @@ function ask(op, options = {}) {
   return new Promise((resolve, reject) => {
     const token = ++seq
     callbacks.set(token, { resolve, reject })
-    parent.postMessage({ type: 'continent', op, token, id: options.id, map: options.map }, origin)
+    parent.postMessage(
+      { type: 'continent', op, token, id: options.id, map: options.map, visit: options.visit },
+      origin,
+    )
   })
 }
 addEventListener('message', (e) => {
@@ -132,6 +135,49 @@ async function enter() {
     error(e)
   }
 }
+let session
+function explore() {
+  if (session || state.site.id !== active) return
+  play(false)
+  if (village) leave()
+  const frame = document.createElement('iframe'),
+    id = active
+  frame.title = state.site.name + ' · Ortsbesuch'
+  frame.style.cssText =
+    'position:fixed;inset:0;width:100%;height:100%;border:0;z-index:90;background:#101b1e'
+  frame.src = './Siedlung.html?offset=' + offset
+  session = frame
+  const exit = () => {
+    if (session !== frame) return
+    removeEventListener('message', onVisit)
+    frame.remove()
+    session = null
+    refresh()
+  }
+  async function onVisit(e) {
+    if (
+      e.source !== frame.contentWindow ||
+      (origin !== '*' && e.origin !== origin) ||
+      e.data?.type !== 'tour'
+    )
+      return
+    const { token, visit } = e.data
+    if (visit.cmd === 'exit') {
+      exit()
+      return
+    }
+    const data = { type: 'tour-result', token }
+    try {
+      data.result = await ask('visit', { id, visit })
+    } catch (err) {
+      data.error = err.message
+    }
+    frame.contentWindow?.postMessage(data, origin)
+  }
+  addEventListener('message', onVisit)
+  document.body.append(frame)
+  frame.focus()
+}
 function visibility(show) {
   for (const el of ['chart', 'key', 'zoom', 'compass', 'numbers'])
     $('#' + el).toggleAttribute('hidden', show)
@@ -189,6 +235,7 @@ function render() {
       ' · ' +
       fmt(s.region.density, 1) +
       ' EW/Meile²</small>' +
+      '<button id="explore" style="width:100%;margin-top:15px;background:#edd39b;color:#172222;font-size:17px">Ort betreten  →</button>' +
       (s.kind !== 'Stadt'
         ? '<button id="sceneButton">' +
           (village ? 'Felder und Dorfkern wechseln' : '3D-Ortsplan öffnen  ↗') +
@@ -230,6 +277,7 @@ function render() {
       ' S' +
       (s.parent ? ' · ' + jump(s.parent) : '') +
       '</p>'
+    $('#explore').onclick = explore
     if ($('#sceneButton')) $('#sceneButton').onclick = () => (village ? village.toggle() : enter())
   } else if (tab === 1) {
     const counts = SECTORS.map((_, k) =>
@@ -411,6 +459,7 @@ search.onkeydown = (e) => {
   if (e.key === 'Enter') options.querySelector('button')?.click()
 }
 addEventListener('keydown', (e) => {
+  if (session) return
   if (e.key === 'Escape') {
     if (!options.hidden) options.hidden = true
     else if (village) leave()
@@ -433,6 +482,16 @@ setInterval(() => {
 if (!game)
   worker
     .request('start', { day: 6 })
-    .then(() => refresh())
+    .then(async () => {
+      const requested = new URLSearchParams(location.search).get('ort')
+      await refresh()
+      if (requested && locations.has(requested)) {
+        if (requested !== active) {
+          active = requested
+          await refresh(0, true)
+        }
+        explore()
+      }
+    })
     .catch(error)
 else refresh()

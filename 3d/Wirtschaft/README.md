@@ -1,15 +1,66 @@
-# Aventurien · Handel und Wandel
+# Aventurien · Ortsbesuch und Handel
 
-## Ausprobieren
+## Einstieg
 
-Öffne **Aventurien.html** im Browser. Die Einzeldatei enthält die Simulation, die Karte, die Schriften und Babylon.js. Beim Start sind sechs Handelstage vergangen. Mit **Start** läuft die Zeit, mit **+7 Tage** springst du eine Woche weiter. **Neustart** stellt denselben Ausgangszustand wieder her. Die Einzeldatei ist eine Testumgebung ohne Zugriff auf deinen Spielstand.
+**Im 3D-Hauptspiel** öffnest du das Spielmenü und wählst **Aventurien · Handel & Wandel → Ort → Ort betreten**. Der Besuch beginnt am Marktplatz. Über **← Karte** kehrst du zur Karte und von dort ins Hauptspiel zurück. Dabei bleiben Standort und Questfortschritt deiner Figur erhalten. Beim Ortsbesuch vergehen Kampagnenminuten. Geld, Handelswaren, geleerte Truhen und die Uhr werden im Spielstand gespeichert. Die Reise zwischen Städten erfolgt über die Karte und kostet bisher keine Reisezeit.
 
-1. Wähle **Tannhag**. Im Reiter **Berufe** siehst du die 22 arbeitenden Erwachsenen und acht Kinder. Klappe einen Beruf für Schichtzeiten, Lohn, Einsatzstoffe und Ertrag auf.
-2. Öffne unter **Ort** den **3D-Ortsplan**. Die Häuser stehen für Betten, die Spielfiguren für Einwohner und die türkisfarbenen Marken für ankommende Transporte. Tippe auf ein Objekt. Der Schalter im Ortsreiter wechselt zwischen Dorfkern und Parzellen. Ziehen dreht den Plan, das Mausrad oder zwei Finger ändern die Entfernung.
-3. Suche **Ferdok** und filtere das Lager nach „Ferdoker“. Unter **Handel** stehen Lieferungen, Ankunftstage, Werte und erreichbare Nachbarorte.
-4. Über **Ort** erreichst du das Umland der Städte. Große Städte werden zusammengefasst. Für Gehöfte, Weiler und Dörfer steht der Ortsplan zur Verfügung.
+**Zum Ausprobieren** öffnest du [Tannhag](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien.html?ort=tannhag) oder [Lowangen](https://thilomat.github.io/Zeichen-des-Od-n/3d/Aventurien.html?ort=lowangen). Die separate Karte startet mit 2.800 Kreuzern an Tag 7. Sie verwendet eine eigene Sitzung. Beim Neuladen oder bei **Neustart** beginnt sie von vorn.
 
-Im 3D-Hauptspiel findest du die Übersicht unter **Spielmenü → Aventurien · Handel & Wandel**. Dort bestimmt die Kampagnenuhr den Stand. Die Zeitsteuerung der Testumgebung ist gesperrt. Einkäufe unter „Reisebedarf & Verpflegung“ in Lowangen mindern den Warenbestand, erhöhen die Ortskasse und werden zusammen mit dem Helden gespeichert. Bei Alva in Tannhag zeigt ein Tipp auf die Uhr die aktuellen Vorräte, die Ortskasse und die erwarteten Lieferungen. Die sechs vorhandenen Betten des Viertels sind mit sechs der 30 Einwohner verknüpft.
+| Eingabe | Aktion |
+|---|---|
+| WASD oder Pfeiltasten | Gehen |
+| Umschalt | Schneller laufen |
+| Klick ins Bild und Mausbewegung | Blick drehen |
+| Esc | Maus freigeben oder Menü schließen |
+| E | Tür, Truhe, Münzbeutel, Gespräch, Marktstand oder Frachtbrief |
+| I oder Tasche | Geld, Waren, Ortsbuch und Schrittgeräusche |
+| T oder Uhr | Warten oder Zeitfluss ändern |
+| Touchscreen | Links steuern, rechts wischen und E oder den eingeblendeten Hinweis antippen |
+
+### Rundgang durch Tannhag
+
+1. Am gestreiften Stand steht Egil. Schau ihn an, gehe auf weniger als drei Meter heran und drücke E. Kaufe Brot und verkaufe es zurück. Der Händler zahlt einen niedrigeren Ankaufspreis. Gegenüber steht Ada Birk am Webstuhl. Sie handelt mit Tuch, Wolle und Seilen.
+2. Rechts vom Stand öffnet sich die Haustür. Auf dem Arbeitstisch liegt eine Truhe. Die Treppe an der rechten Wand führt bis auf 3,20 Meter Höhe. Im Schlafzimmer findest du die zugeordneten Betten.
+3. Der erste Frachtkarren eines Liefertags erreicht die Kreuzung um 09:35 Uhr. Wähle auf der Uhr **Markt** für den Beginn der Einfahrt. Am siebten Tag bringt er Weizen. Die Menge kommt aus der letzten Tagesabrechnung.
+4. Über **Abendessen** gelangst du zur Tischrunde. Um 21:44 Uhr kannst du die Familie auf dem Weg nach oben begleiten. Ab 22 Uhr schlafen die Bewohner. Bei einem Sprung zu einer früheren Uhrzeit wird bis zum nächsten Tag gewartet.
+5. Die Felder liegen östlich und westlich des Orts. Folge der Marktstraße bis zum Weidezaun und biege nach Süden ab. Das Ortsbuch zeigt den Kassenstand und die Zahl der Lieferungen.
+
+## Teil 1 – Blender 4.x
+
+Das ZIP enthält alle 47 bereits exportierten Module. Für die optionale Neuerzeugung im entpackten Projektordner genügt Blender 4.3.2 mit aktiviertem glTF-Exporter. Das Skript setzt die laufende Blender-Szene zurück. Starte es darum in einer eigenen Sitzung.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 -P Siedlung.py
+```
+
+Der Generator baut die Geometrie in Metern, weist Principled-Materialien zu und schreibt nach `./assets/modules/`. Jede Datei enthält ihre Geometrie ohne Texturbilder. Das Raster misst 2 × 3,2 Meter. Die Treppe führt über vier Meter Lauflänge. Das Mesh mit dem Namensbestandteil `_Collision_` ist die Rampe. `_Lid_` enthält den Deckel mit eigenem Drehpunkt, `Wheel` die vier Räder und `SOCKET_` die Auflageflächen für Bett und Stuhl. Der Export enthält für beide Charaktere ein Skelett und sechs Animationsgruppen.
+
+## Teil 2 – Babylon.js und Wirtschaft
+
+Die kompilierten Dateien im ZIP umfassen die Karte und die Ego-Ansicht. Beim lokalen Test ist ein HTTP-Server zuverlässig, auch wenn der Browser den Zugriff auf benachbarte Dateien sperrt.
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+Öffne anschließend [Tannhag auf localhost](http://127.0.0.1:8080/Aventurien.html?ort=tannhag). Die Karte ist der Einstiegspunkt. Sie behält den Worker beim Wechsel in die Siedlung. Einzelne Häuser haben keine Ladebildschirme. Für einen Neubau mit Node ab 22.18 dienen die Befehle weiter unten. Im Git-Checkout stehen die Module unter `3d/assets/modules`. Starte dort vor den Tests in `3d/Wirtschaft` einmal `npm run build`, um sie in das lokale Projekt zu kopieren.
+
+| Datei | Aufgabe |
+|---|---|
+| `ego/main.js` und `ego/world.html` | Szene, Zeitsteuerung, Eingabe, Bildmittenstrahl, Kontur und Handel |
+| `ego/kit.js` | Modulimport, zweigeschossiger Grundriss, Türen, Treppen, Kollision, Beleuchtung und Sichtweite |
+| `ego/materials.js` | GPU-Shader für Farbe, Normalen und Rauheit aus derselben Rauschfunktion |
+| `ego/terrain.js` | Umgebungsabschnitte von 40 Metern, Hügel, Feldmasken, Saatreihen, Vegetation und Zäune |
+| `ego/people.js` und `ego/cast.js` | Zuordnung von Haushalten, Zeitplan, Freundschaften und animierten Figuren |
+| `ego/freight.js` | Einfahrt, Räder, Fuhrknecht und Abladen von Warenkisten |
+| `MacroWorker.ts` | Überprüft Angebote, Zeit, Guthaben und Ladung. Verbucht eine Aktion jeweils einmal. |
+| `visit-check.mjs` | Überprüft GLBs, Hauspläne, Anker, Wege, Handel, Beute und Wiederherstellung |
+
+Die Häuser teilen sich einen Grundriss mit zwei Etagen. Tannhag hat 15 Haushalte und 30 Einwohner, darunter acht Kinder. Lowangen hat 5.750 Haushalte. Der Plan gruppiert Betten zu Häusern. Die Vorderseite verläuft auf beiden Straßenseiten zum Marktweg. In der Ego-Ansicht wird die Nordkoordinate auf die negative Babylon-Z-Achse abgebildet. Der Maßstab bleibt gleich. Jedes Haus hat einen eigenen Eingangsbereich, Arbeitsraum, eine Küche und Schlafplätze. Am jeweiligen Stand steht je nach Beruf ein Webstuhl, ein Verkaufstisch oder eine Werkbank.
+
+Detaillierte Gebäudeteile und Innenräume erscheinen in der Nähe. Entfernte Bewohner erhalten ihre Position aus Tageszeit und Wegpunkten. Bis zu 24 nahe Figuren sind gleichzeitig detailliert animiert, auf kleinen Geräten bis zu zehn. Fuhrknechte reisen mit der Fracht und erhalten kein zweites Bett im Zielort. Die grafische Ankunft zeigt die bereits gebuchte Tageslieferung. Echte Warenmengen und Löhne werden um Mitternacht abgerechnet. Gespräche und Gesten folgen dem Tagesplan. Die vereinfachten Familienzeiten haben Vorrang vor individuellen Nachtberufen. Die prozedurale Optik ist stilisiert. Die Geschwindigkeit hängt vom WebGL-2-Gerät ab.
+
+Der Besitzer einer Truhe gibt beim Plündern 35 Prozent seines verfügbaren Guthabens ab, beim Beutel zwölf Prozent. Die Beträge werden in ganzen Kreuzern abgerechnet. Kinder besitzen keine plünderbaren Behälter. Jede Quelle ist nur einmal verfügbar. Nach der ersten Entnahme führt der Kern für diesen Ort Einzelguthaben. Weitere Nettozuwächse verteilen sich nach Lohngewicht, Ausgaben nach Guthaben. Jeder Buchungssatz enthält das Datum und den Ort. In der Kampagne teilen sich der Ortsbesuch und der Held denselben Geldbeutel. Die Handelswaren werden im Handelsgepäck geführt. Alvas bisherige Quest in der Webergasse bleibt als eigenständige Szene erhalten.
 
 ## Quellcode
 
@@ -39,12 +90,12 @@ Speichere das Beispiel als `demo.mjs` und starte es mit `node demo.mjs`. Für di
 
 ```sh
 npm ci
+npm run build
 npm test
 npm run year
-npm run build
 ```
 
-`npm run build` erzeugt die Einzeldatei. `MacroWorker.ts` führt die Tagesberechnung außerhalb des Renderthreads aus. `client.js` sendet Nachrichten mit einer laufenden Anfragekennung. `atlas.js`, `cartography.js` und `Atlas.html` bilden die Benutzeroberfläche. `AventuriaBabylon.ts` erzeugt das räumliche Planungsmodell. Die Kampagnenanbindung liegt im Hauptprojekt in `app.js` und `webergasse/scene.js`.
+`npm run build` erzeugt beide HTML-Dateien für einen Webserver. `npm run offline` bettet die Modelle zusätzlich in die Ego-Ansicht ein. `MacroWorker.ts` führt die Tagesberechnung außerhalb des Renderthreads aus. `client.js` sendet Nachrichten mit einer laufenden Anfragekennung. `atlas.js`, `cartography.js` und `Atlas.html` bilden die Benutzeroberfläche. `AventuriaBabylon.ts` erzeugt das räumliche Planungsmodell. Die Kampagnenanbindung liegt im Hauptprojekt in `app.js` und `webergasse/scene.js`.
 
 ## Herkunft und Maßstab
 
@@ -56,9 +107,9 @@ Mit Startwert 1034 entstehen 1.048 Dörfer, 712 Weiler und 614 Gehöfte zusätzl
 
 - **Besiedlung**. Die ländliche Dichte multipliziert mit der Stichprobenfläche um einen Ort oder entlang einer Straße ergibt das Einwohnerbudget. Der Generator prüft Küstenmaske, Mindestabstand und Eindeutigkeit. Gehöfte erhalten 4 bis 10, Weiler 11 bis 29 und neue Dörfer 30 bis 158 Personen. Die 2.517 Verbindungen umfassen auch die lokalen Zubringer. Straßen, Flüsse und Seewege unterstützen Verkehr in beide Richtungen.
 - **Flächen**. Die Formel lautet `Einwohner × Jahresbedarf × (1 + Exportzuschlag) / regionaler Jahresertrag je ha`. In Garetien bekommen Weizen und Gerste 34 Prozent Zuschlag. Wo die Ergiebigkeit null ist, entsteht Importbedarf. Pro zwei Hektar Bergbaufläche wird ein Stollen angesetzt, Bruchteile werden aufgerundet. Die Flächen sind Produktionskapazitäten. Fehlende Arbeitskräfte oder Vorprodukte können den Ertrag verringern.
-- **Terrain**. Jede Parzelle liefert Mittelpunkt, Breite, Tiefe, geschlossenen Zaunzug, Arbeitspunkt und gegebenenfalls Stolleneingänge. Alle lokalen Längen sind Meter, die Summe der Rechteckflächen entspricht den ausgewiesenen Hektar mal 10.000. Das vereinfachte Layout reserviert eine freie Ortsmitte. Der Ortsplan ist ein Datenmodell mit anklickbaren Markern. Die generierten Häuser haben noch keine begehbaren Innenräume.
+- **Terrain**. Jede Parzelle liefert Mittelpunkt, Breite, Tiefe, geschlossenen Zaunzug, Arbeitspunkt und gegebenenfalls Stolleneingänge. Alle lokalen Längen sind Meter, die Summe der Rechteckflächen entspricht den ausgewiesenen Hektar mal 10.000. Das vereinfachte Layout reserviert eine freie Ortsmitte. Der Ortsplan hat anklickbare Marker. Über „Ort betreten“ öffnet sich die Ego-Ansicht mit den zugehörigen Haushalten.
 - **Arbeit**. Das Modell reserviert Grundberufe und vergibt die übrigen Stellen proportional zu Betriebsgewichten, regionalen Gütern und Exporten. Kinder arbeiten nicht. Schichten über Mitternacht werden berücksichtigt. Die Produktion wird auf verfügbare Inputs und Ertragsgrenzen begrenzt. Dienstleistungskapazität wird höchstens bis zum nächsten Tagesbedarf vorgehalten. Der Tagesdurchschnitt ersetzt eine jahreszeitliche Erntesimulation.
-- **Geld**. Eine Ortskasse zahlt produktive Schichten in ganzen Kreuzern aus. Haushalte erwerben zuerst Nahrung. Der Rest fließt in weitere Güter und Leistungen. Bei der Aktivierung werden gemeinsame Rücklagen nach Verdienstgewicht auf die Bewohner verteilt. Das ist eine Zuweisung aus dem Ortspool, kein historisches Einzelkonto mit eigenen Sparentscheidungen. Ein Silbertaler entspricht 100 Kreuzern.
+- **Geld**. Eine Ortskasse zahlt produktive Schichten in ganzen Kreuzern aus. Haushalte erwerben zuerst Nahrung. Der Rest fließt in weitere Güter und Leistungen. Bei der Aktivierung werden gemeinsame Rücklagen nach Verdienstgewicht auf die Bewohner verteilt. Die erste Entnahme fixiert die einzelnen Guthaben für spätere Abrechnungen. Ein Silbertaler entspricht 100 Kreuzern.
 - **Fernhandel**. Preisgefälle, Bedarf, Vorrat und georderte Mengen bestimmen den Transport. Die Ware verlässt das Lager einmal. Bis zur Lieferung ist der Kaufpreis gebunden. Bei einem Überfall wird der verlorene Teil ausgebucht und sein Preis zurückerstattet. Am Ziel werden Restlieferung und Auszahlung gemeinsam verbucht. Straßenwachen, Söldner und Schattenwirtschaft beeinflussen das Risiko.
 - **Spielstand**. `activate` liefert eine vom Kern getrennte Projektion. Änderungen erfolgen über den Kern, etwa mit `buy`. Die Wiederherstellung spielt bei gleicher Modellversion Startwert, Tage und Buchungsjournal nach. Der Worker bleibt während des Szenenwechsels die einzige buchende Instanz.
 

@@ -1,0 +1,835 @@
+import { Engine } from '@babylonjs/core/Engines/engine.js'
+import { Scene } from '@babylonjs/core/scene.js'
+import { SceneLoader } from '@babylonjs/core/Loading/sceneLoader.js'
+import '@babylonjs/loaders/glTF/2.0/glTFLoader.js'
+import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_materials_emissive_strength.js'
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera.js'
+import { Mesh } from '@babylonjs/core/Meshes/mesh.js'
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js'
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js'
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder.js'
+import { Matrix, Vector3 as V } from '@babylonjs/core/Maths/math.vector.js'
+import { Color3 as C, Color4 } from '@babylonjs/core/Maths/math.color.js'
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js'
+import { createSurfaces } from './materials.js'
+import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration.js'
+import { PointLight } from '@babylonjs/core/Lights/pointLight.js'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js'
+import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator.js'
+import { HighlightLayer } from '@babylonjs/core/Layers/highlightLayer.js'
+import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline.js'
+import { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline.js'
+import '@babylonjs/core/Engines/Extensions/engine.multiRender.js'
+import '@babylonjs/core/Engines/Extensions/engine.rawTexture.js'
+import '@babylonjs/core/Rendering/prePassRendererSceneComponent.js'
+import '@babylonjs/core/Rendering/geometryBufferRendererSceneComponent.js'
+import '@babylonjs/core/Rendering/depthRendererSceneComponent.js'
+import '@babylonjs/core/Culling/ray.js'
+import '@babylonjs/core/Collisions/collisionCoordinator.js'
+import '@babylonjs/core/Meshes/instancedMesh.js'
+
+const { PI, sin, cos, hypot, min, max, abs, atan2 } = Math
+const TAU = 2 * PI,
+  H = 3.2,
+  GRID = 2
+const pt = (x, n, h) => new V(x, h, -n)
+const clip = (x, l, h) => Math.max(l, Math.min(x, h))
+import { point, relative, range } from './people.js'
+export { Engine, Scene, FreeCamera, V, C, HighlightLayer, createSurfaces, TransformNode }
+const moduleData = globalThis.EGO_MODULES
+export function floorPlan(seed = 0) {
+  // The eastern stair bay is fixed. Wider variants add a complete bay to the west.
+  const west = -(seed & 1) * GRID,
+    door = seed & 2 ? 4 : 2,
+    upperDoor = 6 - door
+  const parts = [],
+    boxes = [],
+    lamps = [],
+    loot = []
+  const put = (kind, x, n, h = 0, yaw = 0, extra = {}) => {
+    const row = { kind, x, n, h, yaw, ...extra }
+    parts.push(row)
+    if (row.reward) loot.push(row)
+    return row
+  }
+  const solid = (x, n, h, w, d, height, angle = 0) => boxes.push({ x, n, h, w, d, height, angle })
+  const sign = seed & 4 ? -1 : 1
+  const addLoot = (id, kind, x, n, h, yaw) => put(kind, x, n, h, yaw, { id, reward: true })
+  const light = (x, n, h, energy = 3.1, r = 4) => lamps.push({ x, n, h, energy, r })
+  const candle = (x, n, h, p) => {
+    put('Candelabrum', x, n, h)
+    light(x, n, h + 0.574, p)
+  }
+  const furnishing = (kind, x, n, h, yaw, w, d, height) => {
+    put(kind, x, n, h, yaw)
+    solid(x, n, h, w, d, height, yaw)
+  }
+  for (let level = 0; level < 2; level++) {
+    const h = level * H
+    for (let x = west; x < 10; x += GRID) {
+      for (const north of [false, true]) {
+        const win = north
+          ? level
+            ? x === 8 || x === 4
+            : x === 4 || x === 8
+          : x === 0 || x === 4 || (level && x === 8)
+        const kind =
+          !level && !north && x === 6
+            ? 'FrontDoor'
+            : (level ? 'Timber' : 'Stone') + (win ? 'Window' : 'Wall')
+        put(
+          kind,
+          north ? x : x + 2,
+          north ? 8 : 0,
+          h,
+          north ? 0 : PI,
+          kind === 'FrontDoor' ? { id: 'exit' } : {},
+        )
+        if (win) light(x + 1, north ? 7.53 : 0.47, h + 1.92, -2.62, 4.7)
+      }
+      for (let n = 0; n < 8; n += GRID) {
+        if (level === 1 && x === 8 && (n === 2 || n === 4)) continue
+        put('OakFloor', x, n, h)
+      }
+    }
+    const opening = level ? upperDoor : door
+    for (let n = 0; n < 8; n += GRID) {
+      for (const side of [0, 1]) {
+        const win = side ? n === 2 || n === 6 : n === 2 || n === 4
+        put(
+          (level ? 'Timber' : 'Stone') + (win ? 'Window' : 'Wall'),
+          side ? 10 : west,
+          side ? n + 2 : n,
+          h,
+          side ? -PI / 2 : PI / 2,
+        )
+        if (win) light(side ? 9.5 : west + 0.5, n + 1, h + 1.78, -3.22, 5.4)
+      }
+      const gate = opening === n
+      put(gate ? 'Doorway' : 'Partition', 4, n, h, PI / 2)
+      if (!gate) solid(4, n + 1, h, 0.26, 2, 3.2)
+      else {
+        for (const offset of [0.185, 1.815]) solid(4, n + offset, h, 0.29, 0.37, 3.2)
+        put('DoorLeaf', 4, n + 0.37, h, PI / 2, { id: 'door' + level, open: !level })
+      }
+    }
+    const w = 10 - west
+    for (const n of [0, 8]) solid(west + w / 2, n, h, w, 0.26, H)
+    for (const x of [west, 10]) solid(x, 4, h, 0.26, 8, H)
+    // Slabs are split at the stairwell. No collider crosses the flight.
+    solid((8 + west) / 2, 4, h - 0.2, 8 - west, 8, 0.2)
+    if (level) {
+      for (const n of [1, 7]) solid(9, n, h - 0.2, 2, 2, 0.2)
+    } else solid(9, 4, -0.2, 2, 8, 0.2)
+  }
+  for (let x = west; x < 10; x += GRID)
+    for (let n = 0; n < 8; n += GRID) {
+      put('OakFloor', x, n, 2 * H)
+      const k = n < 4 ? n : 6 - n
+      put('Roof', n < 4 ? x : x + 2, n < 4 ? n : n + 2, 2 * H + k * 0.625, n < 4 ? 0 : PI)
+    }
+  put('Gable', west, 0, 2 * H, PI / 2)
+  put('Gable', 10, 8, 2 * H, -PI / 2)
+  put('Stair', 8, 2)
+  for (const x of [8.17, 9.83]) solid(x, 4, 0, 0.137, 4.04, H)
+  solid(9, 5.985, 0, 1.76, 0.04, 3.1)
+  for (const n of [2, 4]) put('Balustrade', 8.04, n, H, PI / 2)
+  put('Balustrade', 8, 2.035, H)
+  solid(8.04, 4, H, 0.112, 4, 1.1)
+  solid(9, 2.01, H, 2, 0.106, 1.05)
+  // Workroom. The low chest is framed by the main window and hanging herbs.
+  put('Rug', 6.06, 3.644)
+  furnishing('Table', 6, 3.62, 0.023, 0, 2.4, 1.04, 0.9)
+  candle(5.083, 3.85, 0.923, 4.7)
+  put('Alembic', 6.69, 3.836, 0.923, -0.28)
+  addLoot('case', 'Chest', 5.923, 3.49, 0.924, -0.109)
+  put('Potion', 6.738, 3.328, 0.923, 0.23)
+  furnishing('Bookcase', 6.936, 7.553, 0, 0, 1.91, 0.54, 2.35)
+  put('DryingRack', 6.85, 7.127, 2.658)
+  put('Tapestry', 4.191, 6.759, 0.651, PI / 2)
+  put('Chandelier', 6.03, 5.552, 2.22)
+  light(6.11, 5.51, 2.36, 5.2, 5.2)
+  put('Herbs', 4.684, 7.226)
+  put('Herbs', 5.29, 7.5)
+  put('Scroll', 6.927, 7.345, 0.99, 0)
+  furnishing('Stool', 4.889, 5.572, 0, 0, 0.42, 0.42, 0.45)
+
+  // Kitchen wing. Keep the door sweep and the thresholds clear in every variant.
+  const cx = 1.938 + west * 0.5
+  furnishing('Hearth', cx, 7.361, 0, 0, 2.203, 1.085, 2.87)
+  light(cx, 6.636, 0.683, 8.5, 5)
+  furnishing('Table', cx, 1.144, 0, PI, 2.443, 1.06, 0.9)
+  candle(cx - 0.914, 1.15, 0.9, 4.15)
+  put('Herbs', cx + 0.866, 0.957, 0.9)
+  put('Potion', cx - 0.512 * sign, 1.32, 0.9, -0.23)
+  addLoot('spice', 'CoinPurse', cx + 0.245 * sign, 1.408, 0.9, 2.81)
+  put('DryingRack', cx, 0.402, 2.492, PI)
+  furnishing('Stool', cx - 0.812, 2.184, 0, 0, 0.461, 0.46, 0.501)
+  put('Rug', cx, 4.15, 0, PI / 2)
+  put('Tapestry', west + 0.21, 6.8, 0.66, PI / 2)
+  put('Herbs', west + 0.505, 2.9)
+  if (west < 0) furnishing('Bookcase', west + 0.425, 4.82, 0, PI / 2, 1.91, 0.52, 2.35)
+  // Landing, private study and bedchamber.
+  put('Tapestry', 6.99, 7.782, H + 0.673)
+  furnishing('Table', 6.34, 6.913, H, 0, 2.4, 1.042, 0.9)
+  candle(7.197, 6.983, H + 0.9, 5.35)
+  put('Books', 5.519, 7.001, H + 0.9)
+  put('Scroll', 6.274, 6.67, H + 0.9, 0.26)
+  put('Potion', 6.803, 6.692, H + 0.9, 0)
+  put('Rug', 6.093, 5.254, H)
+  furnishing('Bookcase', 6.878, 0.489, H, PI, 1.9, 0.532, 2.35)
+  put('Chandelier', 6.44, 3.859, H + 2.227)
+  light(6.44, 3.85, H + 2.34, 5.83, 5.29)
+
+  put('Herbs', 4.588, 1.033, H)
+
+  put('Tapestry', cx, 7.744, H + 0.74)
+  put('Rug', cx, 4.057, H)
+  furnishing('Wardrobe', cx, 0.648, H, PI, 1.94, 0.85, 2.15)
+
+  furnishing('Stool', cx - 1.312, 5.79, H, 0, 0.473, 0.469, 0.487)
+  candle(cx - 1.312, 5.79, H + 0.51, 4.7)
+  put('Herbs', cx + 1.265, 6.908, H)
+  if (west < 0) furnishing('Bookcase', west + 0.425, 2.4, H, PI / 2, 1.91, 0.512, 2.35)
+  return { west, parts, lamps, boxes, loot, door, upperDoor }
+}
+
+export function blueprint(home) {
+  const base = floorPlan(0)
+  const add = (kind, x, n, h = 0, yaw = 0, extra = {}) =>
+    base.parts.push({ kind, x, n, h, yaw, ...extra })
+  for (const [x, n] of [
+    [8.81, -0.69],
+    [9.42, -0.95],
+    [4.66, -0.52],
+    [0.37, -0.74],
+  ]) {
+    add('Cask', x, n, -0.073)
+    base.boxes.push({ x, n, h: -0.092, w: 0.69, d: 0.69, height: 0.874 })
+  }
+
+  // Split the southern masonry at the 1.26 m threshold. The door pivots away from the table.
+  base.boxes = base.boxes.filter(
+    (b) => !(b.n === 0 && b.h === 0 && b.w === 10) && !(b.n === 2.184 && b.h === 0),
+  )
+  const solid = (x, n, h, w, d, height) => base.boxes.push({ x, n, h, w, d, height })
+  solid(3.185, 0, 0, 6.37, 0.26, 3.2)
+  solid(8.815, 0, 0, 2.37, 0.26, 3.2)
+  base.parts = base.parts.filter((p) => p.kind !== 'FrontDoor' && !(p.kind === 'Stool' && p.n === 2.184))
+  // Individual alterations above the lintels leave all navigation coordinates untouched.
+  for (const x of [0, 2, 4, 6, 8]) {
+    add('Eave', x, 0, 6.4)
+    add('Eave', x + 2, 8, 6.4, PI)
+  }
+  const flue = [2.19, 7.88, 3.57][home.id % 3]
+  add('Chimney', flue, 3.47, 7.448 + 0.26 * (home.id % 3))
+  for (const x of [
+    [1, 5],
+    [1, 9],
+    [5, 9],
+  ][home.id % 3]) {
+    for (const side of [-1, 1]) add('Shutter', x + 0.904 * side, -0.206, 4.104, -side * 0.189)
+  }
+  if (home.id === 1) add('Shutter', 5.239, -0.203, 0.922, 0.138)
+  if (home.id === 2) for (const x of [0.072, 1.9]) add('Shutter', x, -0.223, 0.92)
+  add('Doorway', 6, 0)
+  add('DoorLeaf', 6.37, 0, 0, 0, { id: 'entrance', open: false })
+
+  for (const person of home.people) {
+    for (const anchor of [person.seat, person.bed]) {
+      const { id, kind, x, n, h, yaw } = anchor
+      add(kind, x, n, h, yaw, { anchor: id })
+      const [w, d, size] =
+        kind === 'Bed'
+          ? [1.83, 2.32, 2.39]
+          : kind === 'ChildBed'
+            ? [0.898, 1.64, 0.72]
+            : [0.49, 0.5, 1.04]
+      solid(x, n, h, w, d, size)
+    }
+  }
+  const job = home.people.some((p) => p.job === 'weave')
+    ? 'Loom'
+    : home.people.some((p) => p.trade)
+      ? 'MarketStall'
+      : 'Table'
+  add(job, 2.36, -1.56, 0)
+  solid(2.36, -1.56, -0.1, job === 'Loom' ? 2.08 : 2.55, 1.16, job === 'Loom' ? 2 : 1)
+  if (job === 'MarketStall') {
+    for (const x of [1.02, 3.7]) for (const n of [-0.7, -2.42]) solid(x, n, 0, 0.112, 0.112, 2.24)
+  }
+  if (job === 'Table') {
+    add(home.id % 3 === 0 ? 'Herbs' : 'Books', 2.92, -1.53, 0.909)
+    add(home.id % 2 ? 'Potion' : 'Alembic', 1.57, -1.52, 0.902)
+  }
+  add('Crate', 5.39, -0.61)
+  solid(5.39, -0.61, 0, 0.89, 0.76, 0.65)
+  add('Sconce', 7.99, -0.119, 1.016)
+  base.lamps.push({ x: 8, n: -0.61, h: 1.76, energy: 5.7, r: 5.2, torch: true })
+  const rotation = home.face === 1 ? 0 : PI
+  for (const p of [...base.parts, ...base.lamps, ...base.boxes]) {
+    Object.assign(p, point(home, p.x, p.n, p.h))
+    if (p.kind) p.yaw += rotation
+    if (p.reward) {
+      const owner =
+        home.people[p.kind === 'CoinPurse' && !home.people[1]?.child && home.people[1] ? 1 : 0]
+      p.owner = owner
+      p.boxType = p.kind === 'Chest' ? 'chest' : 'purse'
+      p.id = owner.id + '/' + p.boxType
+    }
+  }
+  return base
+}
+export async function library(scene, plan, surfaces, progress) {
+  const kinds = [...new Set(plan.parts.map((p) => p.kind))],
+    library = new Map(),
+    finishes = new Map()
+  function material(m) {
+    if (finishes.has(m.name)) return finishes.get(m.name)
+    finishes.set(m.name, m)
+    const type = m.name.slice(2)
+    surfaces.apply(m)
+    if (type === 'Embroidery') m.albedoColor.scaleInPlace(0.58)
+    if (type === 'Window') {
+      m.emissiveColor.set(0.495, 1.65, 2.78)
+      m.albedoColor.set(0.16, 0.29, 0.45)
+    }
+    if (type === 'Flame') m.emissiveColor.set(5.5, 1.686, 0.174)
+    if (type === 'Elixir') m.emissiveColor.set(0.045, 0.682, 0.43)
+    m.maxSimultaneousLights = 6
+    m.usePhysicalLightFalloff = true
+    return m
+  }
+  let next = 0
+  async function worker() {
+    while (next < kinds.length) {
+      const kind = kinds[next++],
+        file = kind + '.glb',
+        embedded = moduleData?.models[file]
+      const { meshes } = embedded
+        ? await SceneLoader.ImportMeshAsync(
+            '',
+            '',
+            Uint8Array.from(atob(embedded), (c) => c.charCodeAt(0)),
+            scene,
+            undefined,
+            '.glb',
+          )
+        : await SceneLoader.ImportMeshAsync('', './assets/modules/', file, scene, undefined, '.glb')
+      const used = meshes.filter((m) => m.getTotalVertices() > 0)
+      if (!used.length) throw Error('Leeres Modul ' + file)
+      for (const m of used) {
+        m.parent = null
+        m.receiveShadows = true
+        m.isVisible = false
+        m.isPickable = false
+        m.material = material(m.material)
+      }
+      meshes[0].dispose()
+      library.set(kind, used)
+      progress(library.size / kinds.length)
+    }
+  }
+  await Promise.all(Array.from({ length: 4 }, worker))
+  return library
+}
+
+export function atmosphere(scene, cam, fast) {
+  const cfg = scene.imageProcessingConfiguration
+  cfg.toneMappingEnabled = true
+  cfg.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
+  cfg.exposure = 1.28
+  cfg.contrast = 1.148
+  cfg.vignetteEnabled = true
+  cfg.vignetteWeight = 0.78
+  cfg.vignetteStretch = 0.28
+  const pipe = new DefaultRenderingPipeline('Abendlicht', true, scene, [cam])
+  pipe.fxaaEnabled = true
+  pipe.bloomEnabled = true
+  pipe.bloomThreshold = 0.83
+  pipe.bloomWeight = 0.206
+  pipe.bloomKernel = 42
+  pipe.sharpenEnabled = true
+  pipe.sharpen.edgeAmount = 0.192
+  let ao
+  if (SSAO2RenderingPipeline.IsSupported) {
+    ao = new SSAO2RenderingPipeline(
+      'Kontakt',
+      scene,
+      { ssaoRatio: fast ? 0.46 : 1, blurRatio: fast ? 0.56 : 1 },
+      [cam],
+      true,
+    )
+    ao.samples = fast ? 8 : 32
+    ao.radius = 0.392
+    ao.totalStrength = 1.08
+    ao.base = 0.18
+    ao.maxZ = 42
+    ao.expensiveBlur = !fast
+  }
+  scene.environmentIntensity = 0.146
+  scene.clearColor = new Color4(0.041, 0.059, 0.071, 1)
+  scene.fogMode = Scene.FOGMODE_EXP2
+  scene.fogColor = new C(0.22, 0.241, 0.287)
+  scene.fogDensity = 0.019
+  const sky = new HemisphericLight('Himmel', V.Up(), scene)
+  sky.intensity = 0.57
+  sky.diffuse = new C(0.72, 0.79, 1)
+  sky.groundColor = new C(0.42, 0.265, 0.165)
+  const sun = new DirectionalLight('Fensterlicht', new V(-1, -0.53, 0.39).normalize(), scene)
+  sun.position = pt(5, 4, 3.2).subtract(sun.direction.scale(18))
+  sun.diffuse = new C(0.51, 0.758, 1)
+  sun.intensity = 2.2
+  sun.shadowFrustumSize = 42
+  sun.shadowMinZ = 2
+  sun.shadowMaxZ = 76
+  const shadow = new ShadowGenerator(fast ? 1024 : 3072, sun)
+  shadow.usePercentageCloserFiltering = true
+  shadow.filteringQuality = fast ? ShadowGenerator.QUALITY_LOW : ShadowGenerator.QUALITY_HIGH
+  shadow.bias = 0.00029
+  shadow.normalBias = 0.018
+  shadow.setDarkness(0.23)
+  const map = shadow.getShadowMap()
+  map.refreshRate = 0
+  const local = Array.from({ length: 4 }, (_, i) => new PointLight('Flamme ' + i, V.Zero(), scene))
+  let lastSun = -1,
+    lastFrame = -1
+  return {
+    shadow,
+    pipe,
+    ao,
+    invalidate() {
+      map.resetRefreshCounter()
+    },
+    illuminate(time, lamps, player, night, minute, interior) {
+      const day = 1 - night,
+        theta = ((minute - 360) * TAU) / 1440
+      cfg.exposure = (interior ? 1.32 : 1.07) + night * 0.23
+      sky.intensity = (interior ? 0.45 : 0.52) + (interior ? 0.37 : 0.69) * day
+      sun.intensity = 0.48 + day * (interior ? 1.91 : 4.15)
+      sun.diffuse.set(
+        0.47 + 0.53 * day,
+        0.66 + (0.25 - 0.27 * cos(theta) ** 2) * day,
+        1 - 0.38 * cos(theta) ** 2 * day,
+      )
+      scene.fogColor.set(0.093 + 0.57 * day, 0.13 + 0.572 * day, 0.205 + 0.531 * day)
+      scene.fogDensity = interior ? 0.013 : 0.016 + 0.009 * night
+      scene.environmentIntensity = (interior ? 0.11 : 0.18) + 0.16 * day
+      if (
+        Math.abs(lastSun - minute) > 0.34 ||
+        V.Distance(player, sun.position.add(sun.direction.scale(33))) > 4
+      ) {
+        sun.direction.set(-cos(theta), -0.26 - Math.abs(sin(theta)), -0.873).normalize()
+        sun.position.copyFrom(player.subtract(sun.direction.scale(33)))
+        lastSun = minute
+        map.resetRefreshCounter()
+      }
+      if (time - lastFrame > (fast ? 0.27 : 0.064)) {
+        map.resetRefreshCounter()
+        lastFrame = time
+      }
+      const scores = lamps.map((l) => ({
+        l,
+        d:
+          hypot(l.x - player.x, l.n + player.z, 1.9 * (l.h - player.y - 0.98)) /
+          (l.energy > 0 ? 1.12 : 1),
+      }))
+      scores.sort((a, b) => a.d - b.d)
+      for (const [i, lamp] of local.entries()) {
+        const l = scores[i]?.l
+        if (!l) {
+          lamp.intensity = 0
+          continue
+        }
+        const warm = l.energy > 0
+        lamp.position.set(l.x, l.h, -l.n)
+        lamp.diffuse.set(...(warm ? [1, 0.466, 0.159] : [0.284, 0.624, 1]))
+        lamp.intensity = warm
+          ? l.energy *
+            (l.torch ? night : 0.52 + 0.48 * night) *
+            (1 + 0.029 * sin(time * 6 + l.x) + 0.026 * sin(time * 11.38 + l.n))
+          : -l.energy * (0.73 + 0.64 * day)
+        lamp.range = l.r
+      }
+    },
+  }
+}
+
+function buildHouse(scene, plan, library, sun, opened, home, side) {
+  const roots = [],
+    shadows = [],
+    flames = []
+  const shell = new Set([
+    'Roof',
+    'Gable',
+    'Eave',
+    'Chimney',
+    'Shutter',
+    'StoneWall',
+    'StoneWindow',
+    'TimberWall',
+    'TimberWindow',
+    'Sconce',
+  ])
+  const actors = new Map(),
+    walls = [],
+    lampMaterials = new Set()
+  function collider({ x, n, h, w, d, height, angle = 0 }, target = null, rigid = true) {
+    const b = CreateBox('UCX_' + (target?.id || 'Wand'), { width: w, depth: d, height }, scene)
+    b.position.copyFrom(pt(x, n, h + height / 2))
+    b.rotation.y = angle
+    b.isVisible = false
+    b.isPickable = true
+    b.checkCollisions = rigid
+    b.metadata = { ray: true, target }
+    b.computeWorldMatrix(true)
+    walls.push(b)
+    return b
+  }
+  if (side === 'inside') for (const footprint of plan.boxes) collider(footprint)
+  for (const [i, p] of plan.parts.entries()) {
+    const outside = home.face * (p.n - home.z)
+    const category =
+      outside < -4.01
+        ? 'market'
+        : shell.has(p.kind) || (outside <= -3.99 && ['DoorLeaf', 'Doorway'].includes(p.kind))
+          ? 'shell'
+          : 'inside'
+    if (category !== side) continue
+    const root = new TransformNode(p.id || p.kind + i, scene)
+    roots.push(root)
+    root.position.copyFrom(pt(p.x, p.n, p.h))
+    root.rotation.y = p.yaw
+    if (p.open) root.rotation.y += PI / 2
+    const obj = { ...p, root, meshes: [], t: 0, to: 0 }
+    if (p.id) actors.set(p.id, obj)
+    for (const src of library.get(p.kind)) {
+      const isRamp = src.name.includes('_Collision_')
+      const m =
+        p.id || isRamp
+          ? src.clone(p.kind + i + '_' + src.name, null, true)
+          : src.createInstance(p.kind + i + '_' + src.name)
+      m.isVisible = !isRamp
+      m.isPickable = false
+      m.parent = root
+      if (p.id) m.receiveShadows = true
+      if (isRamp) {
+        m.checkCollisions = true
+        m.isPickable = true
+        m.metadata = { ray: true, target: null, slope: true }
+      }
+      if (src.name.includes('_Lid_')) {
+        if (!obj.lid) {
+          obj.lid = new TransformNode('Deckelscharnier', scene)
+          obj.lid.parent = root
+          obj.lid.position.copyFrom(src.position)
+        }
+        m.parent = obj.lid
+        m.position.setAll(0)
+      }
+      if (
+        !isRamp &&
+        m.material?.name !== 'M_Window' &&
+        m.material?.name !== 'M_Flame' &&
+        !['OakFloor', 'Rug'].includes(p.kind) &&
+        (shell.has(p.kind) || p.id || p.kind === 'Table' || p.kind === 'Bed')
+      )
+        sun.shadow.addShadowCaster(m, false)
+      if (m.material?.name === 'M_Window') lampMaterials.add(m.material)
+      if (!p.id) m.freezeWorldMatrix()
+      if (m.material?.name === 'M_Flame') flames.push(m)
+      shadows.push(m)
+      obj.meshes.push(m)
+    }
+    if (!p.id) continue
+    if (p.kind === 'DoorLeaf') {
+      obj.t = obj.to = p.open ? 1 : 0
+      const b = collider({ x: 0, n: 0, h: 0, w: 1.26, d: 0.143, height: 2 }, obj)
+      b.position.set(0.628, 1, 0)
+      b.parent = root
+      b.computeWorldMatrix(true)
+      obj.box = b
+    } else if (p.kind === 'FrontDoor') {
+      obj.box = collider({ x: p.x - 1, n: 0.145, h: 0, w: 1.31, d: 0.1, height: 2.28 }, obj, false)
+    } else {
+      const [w, d, height] = {
+        Chest: [0.97, 0.608, 0.647],
+        Potion: [0.35, 0.35, 0.486],
+        CoinPurse: [0.394, 0.354, 0.339],
+        Scroll: [0.552, 0.209, 0.198],
+      }[p.kind]
+      obj.box = collider({ ...p, w, d, height, angle: p.yaw }, obj, false)
+      if (opened.has(p.id)) {
+        obj.taken = true
+        if (obj.lid) {
+          obj.t = obj.to = 1
+          obj.lid.rotation.x = -1.54
+        } else root.setEnabled(false)
+        obj.box.setEnabled(false)
+      }
+    }
+  }
+
+  return {
+    actors,
+    walls,
+    flames,
+    lampMaterials,
+    dispose() {
+      for (const m of shadows) sun.shadow.removeShadowCaster(m, false)
+      for (const r of roots) r.dispose()
+      for (const b of walls) if (!b.isDisposed()) b.dispose()
+    },
+  }
+}
+export function stream(scene, library, shine, manager, opened) {
+  const blocks = new Map(),
+    doors = new Map()
+  let nearby = [],
+    actors = [],
+    lamps = [],
+    prev = { x: Infinity, n: Infinity }
+  const local = (x, n) => nearby.find((h) => range(h, x, n) === 0)
+  function update(x, n, fast, yaw) {
+    if (hypot(x - prev.x, n - prev.n) < 0.65 && abs(yaw - prev.yaw) < 0.52) return
+    prev = { x, n, yaw }
+    const view = []
+    for (const h of manager.homes)
+      if (abs(h.x - x) < 112 && abs(h.z - n) < 112) {
+        const d = range(h, x, n),
+          forward = (h.x - x) * sin(yaw) + (h.z - n) * cos(yaw)
+        view.push({ h, d, score: d + (forward < 0 ? 16 : 0) - 0.26 * forward })
+      }
+    view.sort((a, b) => a.score - b.score)
+    nearby = view.map((v) => v.h)
+    const keep = new Set()
+    lamps = []
+    actors = []
+    for (const [i, { h, d }] of view.entries()) {
+      const shell = d < 3.6 || (d < (fast ? 10.5 : 16) && i < (fast ? 1 : 4))
+      const close = d < 3.48
+      const shop = d < (fast ? 14 : 21)
+      for (const key of [
+        shell ? 'shell' : 'far',
+        ...(close ? ['inside'] : []),
+        ...(shop ? ['market'] : []),
+      ]) {
+        const id = h.id + '/' + key
+        keep.add(id)
+        let block = blocks.get(id)
+        if (!block) {
+          if (key === 'far') {
+            const instances = library.get('Distant').map((m) => {
+              const a = m.createInstance('Fern · ' + h.id)
+              a.position.set(h.x - 5 * h.face, 0, -h.z + 4 * h.face)
+              a.rotationQuaternion = null
+              a.rotation.y = h.face === 1 ? 0 : PI
+              a.isPickable = false
+              a.isVisible = true
+              a.freezeWorldMatrix()
+              return a
+            })
+            block = {
+              dispose() {
+                instances.forEach((m) => m.dispose())
+              },
+            }
+          } else {
+            h.plan ??= blueprint(h)
+            block = buildHouse(scene, h.plan, library, shine, opened, h, key)
+            for (const a of block.actors.values()) {
+              a.home = h
+              if (a.kind === 'DoorLeaf') {
+                a.token = h.id + '/' + a.id
+                a.to = a.t = doors.get(a.token) ?? a.to
+                a.root.rotation.y = a.yaw + (a.t * PI) / 2
+                a.box.computeWorldMatrix(true)
+              }
+            }
+          }
+          blocks.set(id, block)
+        }
+        if (block.actors) actors.push(...block.actors.values())
+        if (key === 'shell') lamps.push(...h.plan.lamps.filter((l) => close || l.torch))
+      }
+    }
+    for (const [k, b] of blocks)
+      if (!keep.has(k)) {
+        b.dispose()
+        blocks.delete(k)
+      }
+    shine.invalidate()
+  }
+  function animate(dt, night, inside) {
+    const window = library.get('Distant').find((m) => m.material.name === 'M_Window')?.material
+    if (window)
+      window.emissiveColor.set(0.012 + 0.49 * night, 0.028 + 0.16 * night, 0.055 + 0.014 * night)
+    for (const block of blocks.values()) {
+      if (!block.flames) continue
+      for (const m of block.flames) m.isVisible = night > 0.07 || !!inside
+      for (const m of block.lampMaterials)
+        m.emissiveColor
+          .set(0.495, 1.65, 2.78)
+          .scaleInPlace(inside ? 1 - 0.974 * night : 0.022)
+          .addInPlace(new C(night * 0.596, night * 0.194, night * 0.024))
+    }
+    for (const a of actors) {
+      if (a.kind === 'DoorLeaf') {
+        const x = a.x + 0.63 * cos(a.yaw),
+          n = a.n + 0.63 * sin(a.yaw)
+        const passing = manager.near.some(
+          (p) =>
+            p.home === a.home &&
+            p.clip === 'Walk' &&
+            abs(p.h - a.h) < 0.51 &&
+            hypot(p.x - x, p.n - n) < 1.76,
+        )
+        if (passing && !a.to) {
+          a.auto = true
+          a.to = 1
+        }
+        if (!passing && a.auto) {
+          a.auto = false
+          a.to = doors.get(a.token) ?? (a.open ? 1 : 0)
+        }
+      }
+      if (a.to === a.t) continue
+      a.t += Math.sign(a.to - a.t) * min(abs(a.to - a.t), dt / (a.lid ? 0.83 : 0.44))
+      const mix = a.t * a.t * (3 - 2 * a.t)
+      if (a.lid) a.lid.rotation.x = -1.54 * mix
+      else if (a.kind === 'DoorLeaf') {
+        a.root.rotation.y = a.yaw + (PI / 2) * mix
+        a.box.computeWorldMatrix(true)
+      }
+      shine.invalidate()
+    }
+  }
+  return {
+    local,
+    update,
+    animate,
+    doors,
+    get actors() {
+      return actors
+    },
+    get lamps() {
+      return lamps
+    },
+    blocks,
+  }
+}
+export function walker(scene, cam, localHouse, relief, limit) {
+  const body = new Mesh('Spieler', scene)
+  body.ellipsoid = new V(0.252, 0.816, 0.252)
+  body.ellipsoidOffset = new V(0, 0.816, 0)
+  body.collisionRetryCount = 5
+  body.isPickable = body.isVisible = false
+  const pos = body.position
+  const keys = new Set()
+  let yaw = -0.335,
+    pitch = -0.188,
+    velocity = 0,
+    steps = 0,
+    nextStep = 0.41
+  let stick = [0, 0]
+  const aim = () => {
+    cam.position.copyFrom(pos)
+    cam.position.y += 1.603 + 0.012 * sin(steps * 4.6)
+    cam.setTarget(cam.position.add(new V(sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))))
+    cam.getViewMatrix(true)
+  }
+  function reset(x = 6.72, n = 1.276, h = 0.008, a = -0.335, b = -0.188) {
+    pos.copyFrom(pt(x, n, h))
+    steps = 0
+    nextStep = 0.41
+    yaw = a
+    pitch = b
+    velocity = 0
+    body.computeWorldMatrix(true)
+    aim()
+  }
+  reset()
+  function height(x, n, lastY) {
+    const home = localHouse(x, n)
+    if (!home) return relief(x, n) - 0.015
+    ;({ x, n } = relative(home, x, n))
+    if (x > 8.095 && x < 9.905 && n > 1.92 && n < 6.12) {
+      if (n < 2.1 && lastY > 2.6) return H
+      if (n > 5.9 && lastY < 0.7) return 0
+      const t = clip((n - 2) / 4, 0, 1)
+      return min(H, t * H + 0.027 * min(1, t * 48))
+    }
+    return lastY >= 1.64 ? H : 0
+  }
+  const move = (dx, dn, dt) => {
+    dx = clip(pos.x + dx, -limit.x, limit.x) - pos.x
+    dn = clip(-pos.z + dn, -limit.n, limit.n) + pos.z
+    const y = height(pos.x + dx, -pos.z + dn, pos.y)
+    velocity = max(-4, velocity + scene.gravity.y * dt)
+    const rise = y + 0.004 - pos.y
+    const dy = rise > -0.096 && rise < 0.12 ? rise : max(velocity * dt, rise < 0 ? rise : -1)
+    body.computeWorldMatrix(true)
+    body.moveWithCollisions(new V(dx, dy, -dn))
+    const base = height(pos.x, -pos.z, pos.y)
+    if (pos.y < base + 0.048 && pos.y > base - 0.13) {
+      pos.y = base + 0.005
+      velocity = 0
+    }
+    if (!Number.isFinite(pos.y) || pos.y < -60) reset()
+    body.computeWorldMatrix(true)
+  }
+  return {
+    body,
+    pos,
+    keys,
+    reset,
+    aim,
+    get yaw() {
+      return yaw
+    },
+    get pitch() {
+      return pitch
+    },
+    look(dx, dy) {
+      yaw += dx * 0.00239
+      pitch = clip(pitch - dy * 0.00239, -1.34, 1.28)
+      aim()
+    },
+    joy(x, y) {
+      stick = [x, y]
+    },
+    stop() {
+      keys.clear()
+      stick = [0, 0]
+    },
+    step(dt, onStep) {
+      const key = (a, b) => Number(keys.has(a) || keys.has(b))
+      const ahead = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') + stick[1]
+      const side = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') + stick[0]
+      yaw += (Number(keys.has('KeyR')) - Number(keys.has('KeyQ'))) * 1.6 * dt
+      if (ahead || side || pos.y > height(pos.x, -pos.z, pos.y) + 0.05) {
+        const iters = max(1, Math.ceil(dt * 65))
+        const speed =
+          ((key('ShiftLeft', 'ShiftRight') ? 3.4 : 2.19) * dt) / max(1, hypot(ahead, side)) / iters
+        const before = pos.clone()
+        for (let i = 0; i < iters; i++)
+          move(
+            (ahead * sin(yaw) + side * cos(yaw)) * speed,
+            (ahead * cos(yaw) - side * sin(yaw)) * speed,
+            dt / iters,
+          )
+        // Count ground travel only. Colliding, turning and landing cannot retrigger a step.
+        const length = hypot(before.x - pos.x, before.z - pos.z)
+        if (length > 0.0005 && Math.abs(pos.y - height(pos.x, -pos.z, pos.y)) < 0.065) {
+          steps += length
+          if (steps >= nextStep) {
+            nextStep += key('ShiftLeft', 'ShiftRight') ? 1.17 : 0.954
+            onStep?.(localHouse(pos.x, -pos.z) ? 'oak' : 'earth')
+          }
+        }
+      }
+      aim()
+    },
+  }
+}

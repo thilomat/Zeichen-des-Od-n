@@ -1,6 +1,6 @@
 {
   "name": "aventurien-wirtschaft",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "private": true,
   "engines": {
@@ -8,11 +8,14 @@
   },
   "scripts": {
     "build": "node studio.mjs",
-    "test": "tsc && node check.mjs",
-    "year": "node check.mjs --year"
+    "test": "tsc && node check.mjs && node visit-check.mjs",
+    "year": "node check.mjs --year",
+    "blender": "blender -b --factory-startup --python-exit-code 1 -P Siedlung.py",
+    "offline": "node studio.mjs --inline"
   },
   "dependencies": {
     "@babylonjs/core": "9.40.0",
+    "@babylonjs/loaders": "9.40.0",
     "@fontsource/alegreya": "5.3.1",
     "@fontsource/alegreya-sans": "5.3.1",
     "@fontsource/cinzel": "5.3.1"

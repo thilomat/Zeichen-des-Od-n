@@ -1,10 +1,11 @@
 import { AventuriaMacroSimulator } from './AventuriaMacroSimulator.ts'
 import type { Purchase } from './AventuriaMacroSimulator.ts'
-import { goods } from './AventuriaWorldData.ts'
+import { goods, GOODS, jobs, workingAt } from './AventuriaWorldData.ts'
 import type { Good } from './AventuriaWorldData.ts'
 
 type Request = {
-  op: 'start' | 'view' | 'active' | 'market' | 'buy' | 'sync' | 'step'
+  visit?: Visit
+  op: 'visit' | 'start' | 'view' | 'active' | 'market' | 'buy' | 'sync' | 'step'
   id: string
   day?: number
   ledger?: Purchase[]
@@ -30,8 +31,76 @@ function quote() {
     }),
   )
 }
+
+type Hero = { money: number; cargo: Partial<Record<Good, number>>; minute: number }
+type Visit = {
+  cmd: 'enter' | 'clock' | 'buy' | 'sell' | 'loot'
+  elapsed?: number
+  person?: string
+  good?: Good
+  box?: 'purse' | 'chest'
+  hero?: Hero
+}
+let traveler: Hero = { money: 2800, cargo: {}, minute: 568 }
+let local: ReturnType<typeof sim.activate> | undefined
+function visit(id: string, v: Visit) {
+  const cmd = v.cmd
+  if (cmd === 'enter' && v.hero) traveler = structuredClone(v.hero)
+  const delta = v.elapsed ?? 0
+  if (!Number.isFinite(delta) || delta < 0 || delta > 1440) throw Error('Ungültige Reisezeit')
+  const total = traveler.minute + delta
+  traveler.minute = total % 1440
+  if (total >= 1440) sim.tick()
+  const current = () => sim.activate(id, traveler.minute / 60)
+  const changed = cmd === 'enter' || !local || local.day !== sim.day || local.site.id !== id
+  if (changed || !local) local = current()
+  let note = '',
+    receipt: Purchase | undefined
+  if (cmd !== 'enter' && cmd !== 'clock') {
+    const actor = local.residents.find((p) => p.id === v.person)
+    const good = v.good
+    if (!actor || !actor.job) throw Error('Unbekannter Haushalt')
+    if (cmd === 'loot' && v.box) {
+      if (sim.loot(id, actor.id, v.box)) {
+        receipt = sim.ledger.at(-1)!
+        traveler.money += receipt.price
+        note = receipt.price + ' Kreuzer von ' + actor.name + ' genommen.'
+      } else note = 'Hier ist nichts mehr.'
+    } else if (
+      good &&
+      goods.includes(good) &&
+      GOODS[good][1] !== 'Dienst' &&
+      ['shop', 'bulk', 'trader', 'weave'].includes(actor.job)
+    ) {
+      const trade = jobs.find((j) => j.id === actor.job)!
+      if (!workingAt(trade, traveler.minute / 60)) note = 'Der Stand ist geschlossen.'
+      else if (actor.job === 'weave' && !['cloth', 'wool', 'rope'].includes(good))
+        note = 'Diese Ware führt die Weberei nicht.'
+      else if (cmd === 'buy') {
+        const price = Math.max(1, Math.round(local.prices[good]))
+        if (traveler.money >= price && sim.buy(id, good, 1, price)) {
+          receipt = sim.ledger.at(-1)!
+          traveler.money -= receipt.price
+          traveler.cargo[good] = (traveler.cargo[good] ?? 0) + 1
+          note = GOODS[good][0] + ' gekauft · −' + receipt.price + ' K'
+        } else note = 'Kreuzer oder Vorrat reichen nicht.'
+      } else if (cmd === 'sell') {
+        if ((traveler.cargo[good] ?? 0) > 0 && sim.sell(id, good)) {
+          receipt = sim.ledger.at(-1)!
+          traveler.money += receipt.price
+          traveler.cargo[good]!--
+          note = GOODS[good][0] + ' verkauft · +' + receipt.price + ' K'
+        } else note = 'Ware fehlt oder die Kasse ist leer.'
+      }
+    }
+    if (receipt) local = current()
+  }
+  return { day: sim.day, hero: traveler, receipt, note, state: changed || receipt ? local : undefined }
+}
 function respond(q: Request) {
   if (q.op === 'start') {
+    local = undefined
+    traveler = { money: 2800, cargo: {}, minute: 568 }
     sim = AventuriaMacroSimulator.restore({
       seed: q.seed ?? 1034,
       version: 1,
@@ -43,6 +112,8 @@ function respond(q: Request) {
   }
   if (q.day !== undefined && q.day > sim.day) sim.tick(q.day - sim.day)
   switch (q.op) {
+    case 'visit':
+      return visit(q.id, q.visit!)
     case 'sync':
       return sim.day
     case 'market':
