@@ -1,0 +1,24 @@
+{
+  "name": "aventurien-wirtschaft",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "build": "node studio.mjs",
+    "test": "tsc && node check.mjs",
+    "year": "node check.mjs --year"
+  },
+  "dependencies": {
+    "@babylonjs/core": "9.40.0",
+    "@fontsource/alegreya": "5.3.1",
+    "@fontsource/alegreya-sans": "5.3.1",
+    "@fontsource/cinzel": "5.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "5.9.3"
+  }
+}
