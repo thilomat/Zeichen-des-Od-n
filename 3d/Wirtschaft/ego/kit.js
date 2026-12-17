@@ -319,13 +319,18 @@ export async function library(scene, plan, surfaces, progress) {
         : await SceneLoader.ImportMeshAsync('', './assets/modules/', file, scene, undefined, '.glb')
       const used = meshes.filter((m) => m.getTotalVertices() > 0)
       if (!used.length) throw Error('Leeres Modul ' + file)
+      const spare = new Set()
       for (const m of used) {
         m.parent = null
         m.receiveShadows = true
         m.isVisible = false
         m.isPickable = false
-        m.material = material(m.material)
+        const shared = material(m.material)
+        if (shared !== m.material) spare.add(m.material)
+        m.material = shared
       }
+      // Every module brings its own copy of M_Wood_Dark and friends. Only the first stays.
+      for (const m of spare) m.dispose(false, false)
       meshes[0].dispose()
       library.set(kind, used)
       progress(library.size / kinds.length)
@@ -335,38 +340,46 @@ export async function library(scene, plan, surfaces, progress) {
   return library
 }
 
+// Horizon colour of the sky shader in terrain.js. Fog uses the same colour, so far hills
+// dissolve into the sky instead of forming a pale band.
+export function horizon(minute, night, out) {
+  const theta = ((minute - 360) * PI) / 720
+  const dusk = (1 - abs(sin(theta))) ** 2
+  const day = 1 - night
+  out.r = (0.83 + 0.11 * dusk) * day + 0.052 * night
+  out.g = (0.83 - 0.12 * dusk) * day + 0.072 * night
+  out.b = (0.8 - 0.32 * dusk) * day + 0.125 * night
+  return out
+}
 export function atmosphere(scene, cam, fast) {
   const cfg = scene.imageProcessingConfiguration
   cfg.toneMappingEnabled = true
   cfg.toneMappingType = ImageProcessingConfiguration.TONEMAPPING_ACES
   cfg.exposure = 1.28
-  cfg.contrast = 1.148
+  cfg.contrast = 1.16
   cfg.vignetteEnabled = true
-  cfg.vignetteWeight = 0.78
-  cfg.vignetteStretch = 0.28
+  cfg.vignetteWeight = 0.46
+  cfg.vignetteStretch = 0.3
   const pipe = new DefaultRenderingPipeline('Abendlicht', true, scene, [cam])
   pipe.fxaaEnabled = true
   pipe.bloomEnabled = true
   pipe.bloomThreshold = 0.83
   pipe.bloomWeight = 0.206
-  pipe.bloomKernel = 42
-  pipe.sharpenEnabled = true
+  pipe.bloomKernel = fast ? 24 : 42
+  pipe.sharpenEnabled = !fast
   pipe.sharpen.edgeAmount = 0.192
   let ao
-  if (SSAO2RenderingPipeline.IsSupported) {
-    ao = new SSAO2RenderingPipeline(
-      'Kontakt',
-      scene,
-      { ssaoRatio: fast ? 0.46 : 1, blurRatio: fast ? 0.56 : 1 },
-      [cam],
-      true,
-    )
-    ao.samples = fast ? 8 : 32
+  // Ambient occlusion only on fast devices' big brothers. On phones the extra pass cost more
+  // than it showed and left blotches on large walls. The prepass shares the main render,
+  // forcing a separate geometry buffer drew the whole scene twice per frame.
+  if (!fast && SSAO2RenderingPipeline.IsSupported) {
+    ao = new SSAO2RenderingPipeline('Kontakt', scene, { ssaoRatio: 0.75, blurRatio: 1 }, [cam], false)
+    ao.samples = 24
     ao.radius = 0.392
     ao.totalStrength = 1.08
     ao.base = 0.18
     ao.maxZ = 42
-    ao.expensiveBlur = !fast
+    ao.expensiveBlur = true
   }
   scene.environmentIntensity = 0.146
   scene.clearColor = new Color4(0.041, 0.059, 0.071, 1)
@@ -395,6 +408,7 @@ export function atmosphere(scene, cam, fast) {
   const local = Array.from({ length: 4 }, (_, i) => new PointLight('Flamme ' + i, V.Zero(), scene))
   let lastSun = -1,
     lastFrame = -1
+  const haze = new C()
   return {
     shadow,
     pipe,
@@ -404,17 +418,23 @@ export function atmosphere(scene, cam, fast) {
     },
     illuminate(time, lamps, player, night, minute, interior) {
       const day = 1 - night,
-        theta = ((minute - 360) * TAU) / 1440
+        theta = ((minute - 360) * TAU) / 1440,
+        low = cos(theta) ** 2
       cfg.exposure = (interior ? 1.32 : 1.07) + night * 0.23
-      sky.intensity = (interior ? 0.45 : 0.52) + (interior ? 0.37 : 0.69) * day
-      sun.intensity = 0.48 + day * (interior ? 1.91 : 4.15)
+      sky.intensity = (interior ? 0.45 : 0.5) + (interior ? 0.37 : 0.58) * day
+      // Sky light from above, grass and loam bounce from below.
+      sky.diffuse.set(0.62 + 0.1 * day, 0.7 + 0.1 * day, 0.86 + 0.14 * day - 0.12 * low * day)
+      sky.groundColor.set(0.2 + 0.12 * day, 0.2 + 0.13 * day, 0.13 + 0.05 * day)
+      sun.intensity = 0.48 + day * (interior ? 1.91 : 4.4)
+      // Warm, low morning and evening sun, nearly white at noon, cold moonlight.
       sun.diffuse.set(
         0.47 + 0.53 * day,
-        0.66 + (0.25 - 0.27 * cos(theta) ** 2) * day,
-        1 - 0.38 * cos(theta) ** 2 * day,
+        0.66 + (0.28 - 0.3 * low) * day,
+        1 - (0.18 + 0.36 * low) * day,
       )
-      scene.fogColor.set(0.093 + 0.57 * day, 0.13 + 0.572 * day, 0.205 + 0.531 * day)
-      scene.fogDensity = interior ? 0.013 : 0.016 + 0.009 * night
+      horizon(minute, night, haze)
+      scene.fogColor.copyFrom(haze)
+      scene.fogDensity = interior ? 0.013 : 0.0095 + 0.004 * low * day + 0.011 * night
       scene.environmentIntensity = (interior ? 0.11 : 0.18) + 0.16 * day
       if (
         Math.abs(lastSun - minute) > 0.34 ||
@@ -661,18 +681,20 @@ export function stream(scene, library, shine, manager, opened) {
       }
     shine.invalidate()
   }
+  const farGlass = library.get('Distant').find((m) => m.material.name === 'M_Window')?.material
   function animate(dt, night, inside) {
-    const window = library.get('Distant').find((m) => m.material.name === 'M_Window')?.material
-    if (window)
-      window.emissiveColor.set(0.012 + 0.49 * night, 0.028 + 0.16 * night, 0.055 + 0.014 * night)
+    if (farGlass)
+      farGlass.emissiveColor.set(0.012 + 0.49 * night, 0.028 + 0.16 * night, 0.055 + 0.014 * night)
+    const glass = inside ? 1 - 0.974 * night : 0.022
     for (const block of blocks.values()) {
       if (!block.flames) continue
       for (const m of block.flames) m.isVisible = night > 0.07 || !!inside
       for (const m of block.lampMaterials)
-        m.emissiveColor
-          .set(0.495, 1.65, 2.78)
-          .scaleInPlace(inside ? 1 - 0.974 * night : 0.022)
-          .addInPlace(new C(night * 0.596, night * 0.194, night * 0.024))
+        m.emissiveColor.set(
+          0.495 * glass + night * 0.596,
+          1.65 * glass + night * 0.194,
+          2.78 * glass + night * 0.024,
+        )
     }
     for (const a of actors) {
       if (a.kind === 'DoorLeaf') {

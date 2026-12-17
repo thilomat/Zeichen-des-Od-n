@@ -1,3 +1,9 @@
 dist/
 __pycache__/
 *.pyc
+
+# Bauausgaben und Abhängigkeiten der Wirtschaft (werden aus den Quellen erzeugt)
+3d/Wirtschaft/node_modules/
+3d/Wirtschaft/assets/
+3d/Wirtschaft/Aventurien.html
+3d/Wirtschaft/Siedlung.html
